@@ -1,24 +1,61 @@
-﻿from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from datetime import datetime
+
+from fastapi import FastAPI
+
+from app.core.config import settings
+from app.core.cors import configure_cors
+from app.routes import alerts, auth, debug, devices, measurements, ml, ponds, settings as settings_routes
+from app.services.demo_store import seed_demo_data
+
+
+tags_metadata = [
+    {"name": "General", "description": "Health checks and basic API information."},
+    {"name": "Auth", "description": "Demo authentication endpoints."},
+    {"name": "Ponds", "description": "Pond listing, status and history."},
+    {"name": "Measurements", "description": "Water quality measurements and data ingestion."},
+    {"name": "Alerts", "description": "Generated alerts and alert resolution."},
+    {"name": "Devices", "description": "Edge devices and sensors connected to ponds."},
+    {"name": "Settings", "description": "Threshold configuration for each pond."},
+    {"name": "Machine Learning", "description": "Rule-based anomaly engine metadata and predictions."},
+    {"name": "Debug", "description": "Development-only helpers for inspecting demo state."},
+]
+
+
+seed_demo_data()
 
 app = FastAPI(
-    title="AquaGuardian API",
+    title=settings.app_name,
     version="2.0.0",
-    description="API for AquaGuardian water quality monitoring system."
+    description="MVP API for AquaGuardian water quality monitoring.",
+    openapi_tags=tags_metadata,
 )
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+configure_cors(app)
 
-@app.get("/health")
+app.include_router(auth.router)
+app.include_router(ponds.router)
+app.include_router(measurements.router)
+app.include_router(alerts.router)
+app.include_router(devices.router)
+app.include_router(settings_routes.router)
+app.include_router(ml.router)
+app.include_router(debug.router)
+
+
+@app.get("/", tags=["General"], summary="API root")
+def root():
+    return {
+        "name": settings.app_name,
+        "version": "2.0.0",
+        "status": "running",
+    }
+
+
+@app.get("/health", tags=["General"], summary="Health check")
 def health_check():
     return {
         "status": "ok",
         "service": "aquaguardian-api",
-        "version": "2.0.0"
+        "version": "2.0.0",
+        "timestamp": datetime.utcnow().isoformat(),
     }

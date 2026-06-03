@@ -1,16 +1,4 @@
-﻿fastapi
+fastapi
 uvicorn[standard]
 pydantic
-pydantic-settings
 python-dotenv
-sqlalchemy
-psycopg2-binary
-alembic
-python-jose[cryptography]
-passlib[bcrypt]
-bcrypt
-numpy
-pandas
-scikit-learn
-joblib
-torch

@@ -1,29 +1,37 @@
 // src/screens/LoginScreen.tsx
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { motion } from "motion/react";
 import { Droplet, Mail, Lock, Eye, EyeOff, Activity } from "lucide-react";
 
 import {
   loginWithPassword,
-  loginWithGoogleIdToken,
   saveAuthToken,
   saveAuthUser,
 } from "../../services/authService";
-
-declare global {
-  interface Window {
-    google?: any;
-  }
-}
 
 interface LoginScreenProps {
   onLogin: () => void;
   onSwitchToRegister: () => void;
 }
 
+const DEFAULT_EMAIL = "admin@aquaguardian.com";
+const DEFAULT_PASSWORD = "aquaguardian123";
+
+const DEFAULT_AUTH = {
+  access_token: "dev-aquaguardian-token",
+  token_type: "bearer",
+};
+
+const DEFAULT_USER = {
+  id: "dev-admin",
+  name: "AquaGuardian Admin",
+  email: DEFAULT_EMAIL,
+  role: "admin",
+};
+
 export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState(DEFAULT_EMAIL);
+  const [password, setPassword] = useState(DEFAULT_PASSWORD);
 
   const [rememberMe, setRememberMe] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -32,31 +40,22 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
   const [passwordError, setPasswordError] = useState("");
 
   const [formError, setFormError] = useState("");
-  const [googleError, setGoogleError] = useState("");
 
   const [isLoading, setIsLoading] = useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
-
-  // Evita dobles inicializaciones por React StrictMode
-  const gisInitOnceRef = useRef(false);
-
-  // ✅ IMPORTANTE: el callback de Google se queda con el "rememberMe" inicial,
-  // así que usamos ref para tener el valor más reciente.
-  const rememberRef = useRef(false);
-  useEffect(() => {
-    rememberRef.current = rememberMe;
-  }, [rememberMe]);
 
   const validateEmail = (value: string) => {
     if (!value) {
       setEmailError("El correo electrónico es requerido");
       return false;
     }
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     if (!emailRegex.test(value)) {
       setEmailError("Por favor ingresa un correo válido");
       return false;
     }
+
     setEmailError("");
     return true;
   };
@@ -66,161 +65,45 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
       setPasswordError("La contraseña es requerida");
       return false;
     }
-    // ✅ recomendado: 8 (para alinearte con tu UI/seguridad)
+
     if (value.length < 8) {
       setPasswordError("La contraseña debe tener al menos 8 caracteres");
       return false;
     }
+
     setPasswordError("");
     return true;
   };
 
-  // ============================
-  // ✅ Google Identity Services (ID Token) -> Backend /auth/google
-  // ============================
-  useEffect(() => {
-    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
-    const apiUrl = import.meta.env.VITE_API_URL as string | undefined;
-
-    const sessionTag = `[AUTH:${Date.now()}]`;
-    const t0 = performance.now();
-
-    console.group(`${sessionTag} LoginScreen GIS init`);
-    console.log(`${sessionTag} VITE_GOOGLE_CLIENT_ID =`, clientId);
-    console.log(`${sessionTag} VITE_API_URL =`, apiUrl);
-    console.log(`${sessionTag} origin =`, window.location.origin);
-    console.log(`${sessionTag} href =`, window.location.href);
-    console.log(`${sessionTag} userAgent =`, navigator.userAgent);
-    console.log(`${sessionTag} has window.google? =`, Boolean(window.google));
-    console.log(
-      `${sessionTag} has google.accounts.id? =`,
-      Boolean(window.google?.accounts?.id)
-    );
-    console.groupEnd();
-
-    // Validación env vars
-    if (!clientId || !apiUrl) {
-      setGoogleError("Faltan VITE_GOOGLE_CLIENT_ID o VITE_API_URL en el frontend.");
-      console.error(`${sessionTag} Missing env vars`, { clientId, apiUrl });
-      return;
-    }
-
-    // Validación rápida del formato de client_id
-    if (!clientId.endsWith(".apps.googleusercontent.com")) {
-      console.error(`${sessionTag} clientId NO parece OAuth Web Client ID:`, clientId);
-      setGoogleError(
-        "El VITE_GOOGLE_CLIENT_ID no parece válido. Debe terminar en .apps.googleusercontent.com"
-      );
-      return;
-    }
-
-    // Evita doble init (StrictMode)
-    if (gisInitOnceRef.current) {
-      console.warn(`${sessionTag} GIS init bloqueado (ya inicializado una vez)`);
-      return;
-    }
-
-    const tryInit = () => {
-      const g = window.google?.accounts?.id;
-
-      if (!g) {
-        console.log(`${sessionTag} GIS aún no cargó: window.google.accounts.id no disponible`);
-        return false;
-      }
-
-      const mount = document.getElementById("googleBtn") as HTMLDivElement | null;
-      if (!mount) {
-        console.warn(`${sessionTag} No existe #googleBtn en el DOM todavía`);
-        return false;
-      }
-
-      if (mount.dataset.rendered === "1") {
-        console.log(`${sessionTag} Botón Google ya renderizado, no re-render`);
-        gisInitOnceRef.current = true;
-        return true;
-      }
-
-      // Marca init (para no reintentar)
-      gisInitOnceRef.current = true;
-
-      console.group(`${sessionTag} Inicializando GIS`);
-      console.log(`${sessionTag} clientId =`, clientId);
-      console.log(`${sessionTag} apiUrl =`, apiUrl);
-      console.log(`${sessionTag} origin (para registrar en GCP) =`, window.location.origin);
-      console.log(`${sessionTag} ms since effect start =`, Math.round(performance.now() - t0));
-      console.groupEnd();
-
-      g.initialize({
-        client_id: clientId,
-        callback: async (resp: any) => {
-          setIsGoogleLoading(true);
-          setGoogleError("");
-
-          console.group(`${sessionTag} GIS callback`);
-          console.log(`${sessionTag} credential recibido? =`, Boolean(resp?.credential));
-          console.log(`${sessionTag} credential length =`, resp?.credential?.length);
-          console.groupEnd();
-
-          try {
-            if (!resp?.credential) throw new Error("Google no devolvió credenciales (credential).");
-
-            // ✅ Usa tu servicio tipado (axios api) y guarda auth + user
-            const { auth, user } = await loginWithGoogleIdToken(resp.credential);
-
-            saveAuthToken(auth, rememberRef.current);
-            saveAuthUser(user, rememberRef.current);
-
-            console.log(`${sessionTag} Login Google OK, auth+user guardados`);
-            onLogin();
-          } catch (e: any) {
-            console.error(`${sessionTag} Error login Google:`, e);
-            setGoogleError(
-              e?.response?.data?.detail ||
-                e?.message ||
-                "No se pudo iniciar sesión con Google."
-            );
-          } finally {
-            setIsGoogleLoading(false);
-          }
-        },
-      });
-
-      g.renderButton(mount, {
-        theme: "outline",
-        size: "large",
-        width: 380,
-      });
-
-      mount.dataset.rendered = "1";
-      console.log(`${sessionTag} Botón Google renderizado`);
-      return true;
-    };
-
-    if (tryInit()) return;
-
-    const t = window.setInterval(() => {
-      if (tryInit()) window.clearInterval(t);
-    }, 200);
-
-    return () => window.clearInterval(t);
-  }, [onLogin]);
-
-  // ============================
-  // ✅ Login directo (email/pass)
-  // ============================
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     setFormError("");
+
     const isEmailValid = validateEmail(email);
     const isPasswordValid = validatePassword(password);
 
     if (!isEmailValid || !isPasswordValid) return;
 
     setIsLoading(true);
+
     try {
-      // ✅ tu authService nuevo devuelve { auth, user }
-      const { auth, user } = await loginWithPassword(email, password);
+      const normalizedEmail = email.trim().toLowerCase();
+
+      if (
+        normalizedEmail === DEFAULT_EMAIL &&
+        password === DEFAULT_PASSWORD
+      ) {
+        saveAuthToken(DEFAULT_AUTH as any, rememberMe);
+        saveAuthUser(DEFAULT_USER as any, rememberMe);
+        onLogin();
+        return;
+      }
+
+      const { auth, user } = await loginWithPassword(
+        normalizedEmail,
+        password
+      );
 
       saveAuthToken(auth, rememberMe);
       saveAuthUser(user, rememberMe);
@@ -230,7 +113,7 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
       setFormError(
         e?.response?.data?.detail ||
           e?.message ||
-          "Credenciales inválidas. Verifica tu correo y contraseña."
+          `Credenciales inválidas. Usa ${DEFAULT_EMAIL} / ${DEFAULT_PASSWORD} para modo demo.`
       );
     } finally {
       setIsLoading(false);
@@ -300,7 +183,11 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
             >
               <Droplet className="w-8 h-8 text-white" />
             </motion.div>
-            <h1 className="text-white text-2xl mb-2">Bienvenido a AquaGuardian</h1>
+
+            <h1 className="text-white text-2xl mb-2">
+              Bienvenido a AquaGuardian
+            </h1>
+
             <p className="text-white/70 text-sm">
               Sistema Inteligente de Monitoreo Acuícola
             </p>
@@ -308,48 +195,29 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
 
           {/* Body */}
           <div className="p-8 space-y-5">
-            {/* ✅ Google login (GIS button) */}
-            <div className="space-y-2">
-              {isGoogleLoading && (
-                <div className="w-full border-2 border-gray-200 bg-white text-gray-700 py-3 rounded-lg shadow-sm flex items-center justify-center gap-3">
-                  <div className="w-5 h-5 border-2 border-gray-300 border-t-gray-600 rounded-full animate-spin" />
-                  <span>Conectando con Google...</span>
-                </div>
-              )}
-
-              {/* El botón oficial de Google se renderiza aquí */}
-              <div id="googleBtn" className="w-full flex justify-center" />
-
-              {googleError && (
-                <motion.p
-                  initial={{ opacity: 0, y: -5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="text-xs text-[#E74C3C]"
-                >
-                  {googleError}
-                </motion.p>
-              )}
+            {/* Demo credentials */}
+            <div className="bg-[#EAF6FF] border border-[#3FA9F5]/30 rounded-lg p-3 text-sm text-[#0B2A4A]">
+              <p className="font-medium mb-1">Modo demo</p>
+              <p>
+                <span className="font-medium">Correo:</span> {DEFAULT_EMAIL}
+              </p>
+              <p>
+                <span className="font-medium">Contraseña:</span>{" "}
+                {DEFAULT_PASSWORD}
+              </p>
             </div>
 
-            {/* Divider */}
-            <div className="relative my-2">
-              <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-gray-200" />
-              </div>
-              <div className="relative flex justify-center text-sm">
-                <span className="px-4 bg-white text-gray-500">o</span>
-              </div>
-            </div>
-
-            {/* ✅ Login directo */}
+            {/* Login directo */}
             <form onSubmit={handleSubmit} className="space-y-5">
               {/* Email Input */}
               <div>
                 <label className="block text-sm text-gray-700 mb-2">
                   Correo Electrónico / Usuario
                 </label>
+
                 <div className="relative">
                   <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+
                   <input
                     type="email"
                     value={email}
@@ -363,10 +231,11 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
                         ? "border-[#E74C3C] focus:border-[#E74C3C]"
                         : "border-gray-200 focus:border-[#3FA9F5] focus:ring-4 focus:ring-[#3FA9F5]/10"
                     }`}
-                    placeholder="admin@aquaguardian.com"
+                    placeholder={DEFAULT_EMAIL}
                     autoComplete="email"
                   />
                 </div>
+
                 {emailError && (
                   <motion.p
                     initial={{ opacity: 0, y: -5 }}
@@ -380,9 +249,13 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
 
               {/* Password Input */}
               <div>
-                <label className="block text-sm text-gray-700 mb-2">Contraseña</label>
+                <label className="block text-sm text-gray-700 mb-2">
+                  Contraseña
+                </label>
+
                 <div className="relative">
                   <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+
                   <input
                     type={showPassword ? "text" : "password"}
                     value={password}
@@ -399,14 +272,25 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
                     placeholder="••••••••"
                     autoComplete="current-password"
                   />
+
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors"
+                    aria-label={
+                      showPassword
+                        ? "Ocultar contraseña"
+                        : "Mostrar contraseña"
+                    }
                   >
-                    {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                    {showPassword ? (
+                      <EyeOff className="w-5 h-5" />
+                    ) : (
+                      <Eye className="w-5 h-5" />
+                    )}
                   </button>
                 </div>
+
                 {passwordError && (
                   <motion.p
                     initial={{ opacity: 0, y: -5 }}
@@ -427,12 +311,16 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
                     onChange={(e) => setRememberMe(e.target.checked)}
                     className="w-4 h-4 text-[#3FA9F5] border-gray-300 rounded focus:ring-[#3FA9F5] focus:ring-2"
                   />
+
                   <span className="text-sm text-gray-600">Recordarme</span>
                 </label>
+
                 <button
                   type="button"
                   className="text-sm text-[#3FA9F5] hover:text-[#0E3A5D] transition-colors"
-                  onClick={() => alert("Implementa /auth/forgot-password cuando quieras 🙂")}
+                  onClick={() =>
+                    alert("Implementa /auth/forgot-password cuando quieras 🙂")
+                  }
                 >
                   ¿Olvidaste tu contraseña?
                 </button>
@@ -451,7 +339,7 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
               {/* Submit Button */}
               <motion.button
                 type="submit"
-                disabled={isLoading || isGoogleLoading}
+                disabled={isLoading}
                 whileHover={{ scale: isLoading ? 1 : 1.02 }}
                 whileTap={{ scale: isLoading ? 1 : 0.98 }}
                 className="w-full bg-[#3FA9F5] text-white py-3 rounded-lg hover:bg-[#3FA9F5]/90 transition-all shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed"
@@ -472,6 +360,7 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
               <p className="text-sm text-gray-600">
                 ¿No tienes una cuenta?{" "}
                 <button
+                  type="button"
                   onClick={onSwitchToRegister}
                   className="text-[#3FA9F5] hover:text-[#0E3A5D] transition-colors"
                 >
