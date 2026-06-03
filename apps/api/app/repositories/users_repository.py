@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
@@ -21,7 +21,17 @@ DEMO_USERS = [
 
 
 def public_user(user: User) -> dict:
-    return {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
+    return {
+        "id": user.id,
+        "name": user.name,
+        "email": user.email,
+        "role": user.role,
+        "is_active": user.is_active,
+        "invite_status": getattr(user, "invite_status", "active"),
+        "last_login_at": user.last_login_at.isoformat() if getattr(user, "last_login_at", None) else None,
+        "created_at": user.created_at.isoformat() if getattr(user, "created_at", None) else None,
+        "updated_at": user.updated_at.isoformat() if getattr(user, "updated_at", None) else None,
+    }
 
 
 def get_user_by_email(db: Session, email: str) -> Optional[User]:
@@ -30,6 +40,10 @@ def get_user_by_email(db: Session, email: str) -> Optional[User]:
 
 def get_user_by_id(db: Session, user_id: str) -> Optional[User]:
     return db.query(User).filter(User.id == user_id).first()
+
+
+def list_users(db: Session) -> List[User]:
+    return db.query(User).order_by(User.created_at.asc()).all()
 
 
 def create_user(
@@ -48,6 +62,7 @@ def create_user(
         role=role,
         password_hash=hash_password(password),
         is_active=True,
+        invite_status="active",
         created_at=now,
         updated_at=now,
     )
@@ -55,6 +70,60 @@ def create_user(
     db.commit()
     db.refresh(user)
     return user
+
+
+def create_invited_user(db: Session, user_id: str, email: str, name: str, role: str) -> User:
+    now = datetime.utcnow()
+    user = User(
+        id=user_id,
+        email=email,
+        name=name,
+        role=role,
+        password_hash=hash_password("pending-invite"),
+        is_active=False,
+        invite_status="pending_invite",
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def update_user(db: Session, user: User, data: Dict[str, Any]) -> User:
+    for field in ("email", "name", "role", "invite_status"):
+        if field in data and data[field] is not None:
+            setattr(user, field, data[field])
+    user.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def set_active(db: Session, user: User, is_active: bool, invite_status: Optional[str] = None) -> User:
+    user.is_active = is_active
+    if invite_status:
+        user.invite_status = invite_status
+    user.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def set_password(db: Session, user: User, password: str, invite_status: str = "active") -> User:
+    user.password_hash = hash_password(password)
+    user.is_active = True
+    user.invite_status = invite_status
+    user.updated_at = datetime.utcnow()
+    db.commit()
+    db.refresh(user)
+    return user
+
+
+def record_login(db: Session, user: User) -> None:
+    user.last_login_at = datetime.utcnow()
+    db.commit()
 
 
 def seed_demo_users(db: Session) -> None:

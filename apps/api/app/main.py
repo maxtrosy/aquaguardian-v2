@@ -14,7 +14,7 @@ from app.core.logging import configure_logging
 from app.core.metrics import metrics
 from app.middleware.request_id import RequestIDMiddleware
 from app.middleware.request_logging import RequestLoggingMiddleware
-from app.routes import alerts, auth, debug, devices, measurements, ml, ponds, settings as settings_routes
+from app.routes import admin, alerts, auth, debug, devices, measurements, ml, ponds, settings as settings_routes
 from app.services import data_service
 from app.services.demo_store import seed_demo_data
 
@@ -22,6 +22,7 @@ from app.services.demo_store import seed_demo_data
 tags_metadata = [
     {"name": "General", "description": "Health checks and basic API information."},
     {"name": "Auth", "description": "Demo authentication endpoints."},
+    {"name": "Admin", "description": "Admin user, invitation and assignment management."},
     {"name": "Ponds", "description": "Pond listing, status and history."},
     {"name": "Measurements", "description": "Water quality measurements and data ingestion."},
     {"name": "Alerts", "description": "Generated alerts and alert resolution."},
@@ -65,6 +66,7 @@ configure_cors(app)
 
 # ── Routers ───────────────────────────────────────────────────────────────────
 app.include_router(auth.router)
+app.include_router(admin.router)
 app.include_router(ponds.router)
 app.include_router(measurements.router)
 app.include_router(alerts.router)
@@ -189,6 +191,16 @@ def readiness_check(request: Request):
         checks["auth"] = {"status": "warning", "message": "JWT_SECRET_KEY is using the default insecure value"}
     else:
         checks["auth"] = {"status": "ok", "message": "JWT secret configured"}
+
+    try:
+        from app.services.email_service import is_email_configured
+        email_ok = is_email_configured()
+        checks["email"] = {
+            "status": "ok" if email_ok else "warning",
+            "message": "Email provider configured" if email_ok else "Email provider not configured; development logs links",
+        }
+    except Exception as exc:
+        checks["email"] = {"status": "warning", "message": f"Email check failed: {type(exc).__name__}"}
 
     status_code = 200 if overall_ok else 503
     return JSONResponse(

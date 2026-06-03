@@ -57,11 +57,19 @@ JWT_SECRET_KEY=<generate with: python -c "import secrets; print(secrets.token_ur
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=120
 ALLOW_DEMO_LOGIN=false
+FRONTEND_URL=https://aquaguardian-v2.vercel.app
+EMAIL_PROVIDER=smtp
+SMTP_HOST=
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+EMAIL_FROM=
 ```
 
 Never commit `JWT_SECRET_KEY` to the repository. Set it only in Render's environment variables dashboard.
 The API fails at startup in production if `JWT_SECRET_KEY` is empty or a known placeholder like `change-me-in-production`, `dev-secret` or `secret`.
 Set `ALLOW_DEMO_LOGIN=false` in production so legacy demo tokens such as `dev-token-dev-admin` are not accepted.
+Configure email variables before using admin invitations or password resets in production.
 
 Never commit `DATABASE_URL` to the repository. Set it only in Render's environment variables dashboard.
 
@@ -170,6 +178,7 @@ npm run build
 - Vercel frontend guide: `docs/VERCEL_DEPLOY.md`
 - Render backend guide: `docs/RENDER_DEPLOY.md`
 - Neon database guide: `docs/NEON_DATABASE.md`
+- Admin module guide: `docs/ADMIN.md`
 
 ## Backend Tests
 

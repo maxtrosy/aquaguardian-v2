@@ -19,6 +19,7 @@ class PondAssignment(Base):
     user_id = Column(String, ForeignKey("users.id"), index=True, nullable=False)
     pond_id = Column(String, ForeignKey("ponds.pond_id"), index=True, nullable=False)
     role = Column(String, default="technician", nullable=False)
+    created_by = Column(String, ForeignKey("users.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 

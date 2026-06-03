@@ -9,8 +9,8 @@ from app.core.security import create_access_token, verify_password
 from app.db.session import get_db
 from app.repositories.users_repository import get_user_by_email, get_user_by_id, public_user as db_public_user
 from app.routes.deps import get_current_user_id
-from app.schemas.auth import LoginPayload
-from app.services import data_service
+from app.schemas.auth import ChangePasswordPayload, ForgotPasswordPayload, LoginPayload, TokenPasswordPayload
+from app.services import admin_service, data_service
 from app.services.demo_store import USERS, get_user_by_id as memory_get_user_by_id, public_user
 
 
@@ -44,6 +44,8 @@ def login(payload: LoginPayload, request: Request, db: Optional[Session] = Depen
                 logger.info("login blocked inactive email=%s ip=%s", email, ip)
                 raise HTTPException(status_code=403, detail="Account is inactive")
             logger.info("login success email=%s user_id=%s ip=%s", email, user.id, ip)
+            from app.repositories.users_repository import record_login
+            record_login(db, user)
             auth = _make_auth_response(user.id, user.email, user.role, user.name)
             return {**auth, "user": db_public_user(user)}
         logger.info("login failed email=%s ip=%s", email, ip)
@@ -70,3 +72,33 @@ def me(user_id: str = Depends(get_current_user_id), db: Optional[Session] = Depe
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return public_user(user)
+
+
+@router.post("/auth/accept-invite", summary="Accept invitation")
+def accept_invite(payload: TokenPasswordPayload, db: Optional[Session] = Depends(get_db)):
+    if not admin_service.set_password_from_token(db, payload.token, "invite", payload.password):
+        raise HTTPException(status_code=400, detail="Invalid or expired invitation token")
+    return {"ok": True}
+
+
+@router.post("/auth/forgot-password", summary="Request password reset")
+def forgot_password(payload: ForgotPasswordPayload, db: Optional[Session] = Depends(get_db)):
+    try:
+        admin_service.forgot_password(db, payload.email)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+    return {"ok": True}
+
+
+@router.post("/auth/reset-password", summary="Reset password")
+def reset_password(payload: TokenPasswordPayload, db: Optional[Session] = Depends(get_db)):
+    if not admin_service.set_password_from_token(db, payload.token, "password_reset", payload.password):
+        raise HTTPException(status_code=400, detail="Invalid or expired reset token")
+    return {"ok": True}
+
+
+@router.post("/auth/change-password", summary="Change password")
+def change_password(payload: ChangePasswordPayload, user_id: str = Depends(get_current_user_id), db: Optional[Session] = Depends(get_db)):
+    if not admin_service.change_password(db, user_id, payload.current_password, payload.new_password):
+        raise HTTPException(status_code=400, detail="Invalid current password")
+    return {"ok": True}

@@ -38,6 +38,13 @@ class Settings:
     allow_demo_login: bool = os.getenv("ALLOW_DEMO_LOGIN", "true").strip().lower() in {
         "1", "true", "yes", "on",
     }
+    frontend_url: str = os.getenv("FRONTEND_URL", "http://localhost:5173").rstrip("/")
+    email_provider: str = os.getenv("EMAIL_PROVIDER", "").strip().lower()
+    smtp_host: str = os.getenv("SMTP_HOST", "").strip()
+    smtp_port: int = int(os.getenv("SMTP_PORT", "587"))
+    smtp_user: str = os.getenv("SMTP_USER", "").strip()
+    smtp_password: str = os.getenv("SMTP_PASSWORD", "").strip()
+    email_from: str = os.getenv("EMAIL_FROM", "").strip()
 
     insecure_jwt_secrets = {
         "",

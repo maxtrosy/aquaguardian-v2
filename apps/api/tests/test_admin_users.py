@@ -1,0 +1,120 @@
+from datetime import datetime, timedelta
+
+from app.services import admin_service
+
+
+def test_admin_can_list_users(client, admin_headers):
+    response = client.get("/admin/users", headers=admin_headers)
+    assert response.status_code == 200
+    assert any(user["id"] == "dev-admin" for user in response.json())
+
+
+def test_non_admin_cannot_list_users(client, finca_headers):
+    response = client.get("/admin/users", headers=finca_headers)
+    assert response.status_code == 403
+
+
+def test_admin_can_create_user_and_generates_invite_token(client, admin_headers):
+    response = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "viewer@example.com", "name": "Viewer Example", "role": "viewer"},
+    )
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["email"] == "viewer@example.com"
+    assert data["is_active"] is False
+    assert data["invite_status"] == "pending_invite"
+    assert data["invite_token"]
+
+
+def test_accept_invite_sets_password_and_activates_user(client, admin_headers):
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "newowner@example.com", "name": "New Owner", "role": "owner"},
+    ).json()
+    token = created["invite_token"]
+    response = client.post("/auth/accept-invite", json={"token": token, "password": "new-pass-123"})
+    assert response.status_code == 200
+
+    login = client.post("/auth/login", json={"email": "newowner@example.com", "password": "new-pass-123"})
+    assert login.status_code == 200
+
+
+def test_forgot_password_does_not_reveal_unknown_email(client):
+    known = client.post("/auth/forgot-password", json={"email": "admin@aquaguardian.com"})
+    unknown = client.post("/auth/forgot-password", json={"email": "missing@example.com"})
+    assert known.status_code == 200
+    assert unknown.status_code == 200
+    assert known.json() == {"ok": True}
+    assert unknown.json() == {"ok": True}
+
+
+def test_reset_password_with_valid_token(client, admin_headers):
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "resetme@example.com", "name": "Reset Me", "role": "viewer"},
+    ).json()
+    user_id = created["id"]
+    reset = client.post(f"/admin/users/{user_id}/force-password-reset", headers=admin_headers).json()
+
+    response = client.post("/auth/reset-password", json={"token": reset["token"], "password": "reset-pass-123"})
+    assert response.status_code == 200
+
+    login = client.post("/auth/login", json={"email": "resetme@example.com", "password": "reset-pass-123"})
+    assert login.status_code == 200
+
+
+def test_reset_password_with_expired_token_fails(client, admin_headers):
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "expired@example.com", "name": "Expired", "role": "viewer"},
+    ).json()
+    token = created["invite_token"]
+    admin_service.MEMORY_TOKENS[admin_service.token_hash(token)]["expires_at"] = datetime.utcnow() - timedelta(minutes=1)
+
+    response = client.post("/auth/accept-invite", json={"token": token, "password": "new-pass-123"})
+    assert response.status_code == 400
+
+
+def test_viewer_cannot_create_users(client):
+    token = __import__("app.core.security", fromlist=["create_access_token"]).create_access_token(
+        "viewer-user",
+        claims={"role": "viewer", "name": "Viewer"},
+    )
+    response = client.post(
+        "/admin/users",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"email": "blocked@example.com", "name": "Blocked", "role": "viewer"},
+    )
+    assert response.status_code == 403
+
+
+def test_admin_can_assign_pond(client, admin_headers):
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "tech2@example.com", "name": "Tech Two", "role": "technician"},
+    ).json()
+
+    response = client.post(
+        f"/admin/users/{created['id']}/pond-assignments",
+        headers=admin_headers,
+        json={"pond_id": "pond-001", "role": "technician"},
+    )
+    assert response.status_code == 200
+    assert response.json()["pond_id"] == "pond-001"
+
+
+def test_audit_log_created_when_admin_creates_user(client, admin_headers):
+    client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "audit@example.com", "name": "Audit User", "role": "viewer"},
+    )
+    logs = client.get("/admin/audit", headers=admin_headers)
+    assert logs.status_code == 200
+    assert any(item["action"] == "admin_create_user" and item["target_id"].startswith("user-audit") for item in logs.json())

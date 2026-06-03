@@ -16,6 +16,12 @@ from app.services import demo_store  # noqa: E402
 def reset_demo_store():
     demo_store.USER_DATA.clear()
     demo_store.seed_demo_data()
+    try:
+        from app.services import admin_service
+        admin_service.MEMORY_TOKENS.clear()
+        admin_service.MEMORY_AUDIT_LOGS.clear()
+    except Exception:
+        pass
     yield
 
 

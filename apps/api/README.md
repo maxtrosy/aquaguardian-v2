@@ -147,6 +147,8 @@ The API never crashes regardless of model availability.
 - `app/models/`: SQLAlchemy tables.
 - `app/repositories/`: database queries.
 - `app/services/data_service.py`: hybrid layer choosing memory or database.
+- `app/routes/admin.py`: admin user management, invitations, password reset and pond assignments.
+- `app/services/email_service.py`: email abstraction for invitation and password reset links.
 - `app/services/anomaly_service.py`: hybrid ML/rules anomaly engine.
 - `app/ml/model.py`: PyTorch autoencoder architecture (6→16→8→3→8→16→6).
 - `app/ml/preprocessing.py`: feature extraction and scaling.

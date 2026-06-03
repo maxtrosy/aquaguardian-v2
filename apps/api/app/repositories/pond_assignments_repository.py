@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import List
+from typing import Dict, List
 
 from sqlalchemy.orm import Session
 
@@ -21,9 +21,36 @@ def list_assigned_ponds(db: Session, user_id: str) -> List[str]:
     return [r.pond_id for r in rows]
 
 
-def create_assignment(db: Session, user_id: str, pond_id: str, role: str = "technician") -> PondAssignment:
+def assignment_to_dict(row: PondAssignment) -> Dict:
+    return {
+        "id": row.id,
+        "user_id": row.user_id,
+        "pond_id": row.pond_id,
+        "role": row.role,
+        "created_by": row.created_by,
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+def list_assignments_by_user(db: Session, user_id: str) -> List[Dict]:
+    rows = db.query(PondAssignment).filter(PondAssignment.user_id == user_id).order_by(PondAssignment.pond_id.asc()).all()
+    return [assignment_to_dict(row) for row in rows]
+
+
+def create_assignment(db: Session, user_id: str, pond_id: str, role: str = "technician", created_by: str = None) -> PondAssignment:
+    existing = (
+        db.query(PondAssignment)
+        .filter(PondAssignment.user_id == user_id, PondAssignment.pond_id == pond_id)
+        .first()
+    )
+    if existing:
+        existing.role = role
+        existing.updated_at = datetime.utcnow()
+        db.commit()
+        db.refresh(existing)
+        return existing
     now = datetime.utcnow()
-    row = PondAssignment(user_id=user_id, pond_id=pond_id, role=role, created_at=now, updated_at=now)
+    row = PondAssignment(user_id=user_id, pond_id=pond_id, role=role, created_by=created_by, created_at=now, updated_at=now)
     db.add(row)
     db.commit()
     db.refresh(row)
