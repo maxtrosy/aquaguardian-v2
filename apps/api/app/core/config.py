@@ -20,6 +20,17 @@ class Settings:
     }
     ml_artifacts_dir: str = os.getenv("ML_ARTIFACTS_DIR", "app/ml/artifacts")
 
+    # Build / version info
+    app_version: str = os.getenv("APP_VERSION", "2.0.0")
+    git_sha: str = os.getenv("GIT_SHA", "local")
+    build_time: str = os.getenv("BUILD_TIME", "local")
+
+    # Observability
+    log_level: str = os.getenv("LOG_LEVEL", "INFO").upper()
+    request_logging: bool = os.getenv("REQUEST_LOGGING", "true").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
+
     # JWT
     jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "change-me-in-production")
     jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
