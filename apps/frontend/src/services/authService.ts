@@ -175,3 +175,29 @@ export async function updateMe(payload: {
 export async function logout(): Promise<void> {
   clearAuth();
 }
+
+export async function acceptInvite(token: string, password: string): Promise<{ ok: boolean }> {
+  const { data } = await api.post<{ ok: boolean }>("/auth/accept-invite", { token, password });
+  return data;
+}
+
+export async function forgotPassword(email: string): Promise<{ ok: boolean }> {
+  const { data } = await api.post<{ ok: boolean }>("/auth/forgot-password", { email });
+  return data;
+}
+
+export async function resetPassword(token: string, password: string): Promise<{ ok: boolean }> {
+  const { data } = await api.post<{ ok: boolean }>("/auth/reset-password", { token, password });
+  return data;
+}
+
+export async function changePassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<{ ok: boolean }> {
+  const { data } = await api.post<{ ok: boolean }>("/auth/change-password", {
+    current_password: currentPassword,
+    new_password: newPassword,
+  });
+  return data;
+}

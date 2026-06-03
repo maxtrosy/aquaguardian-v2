@@ -7,6 +7,7 @@ import { loginWithPassword, saveAuthToken, saveAuthUser } from "../../services/a
 interface LoginScreenProps {
   onLogin: () => void;
   onSwitchToRegister: () => void;
+  onNavigate?: (path: string) => void;
 }
 
 const DEFAULT_EMAIL = "admin@aquaguardian.com";
@@ -18,7 +19,7 @@ const DEMO_CREDENTIALS = [
   ["Tecnico", "tecnico@aquaguardian.com", "tecnico123"],
 ];
 
-export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
+export function LoginScreen({ onLogin, onSwitchToRegister, onNavigate }: LoginScreenProps) {
   const [email, setEmail] = useState(DEFAULT_EMAIL);
   const [password, setPassword] = useState(DEFAULT_PASSWORD);
   const [rememberMe, setRememberMe] = useState(false);
@@ -229,6 +230,13 @@ export function LoginScreen({ onLogin, onSwitchToRegister }: LoginScreenProps) {
                   />
                   <span className="text-sm text-gray-600">Recordarme</span>
                 </label>
+                <button
+                  type="button"
+                  onClick={() => onNavigate?.("/forgot-password")}
+                  className="text-sm text-[#3FA9F5] hover:text-[#0E3A5D] transition-colors"
+                >
+                  Olvide mi password
+                </button>
               </div>
 
               {formError && <p className="text-xs text-[#E74C3C]">{formError}</p>}

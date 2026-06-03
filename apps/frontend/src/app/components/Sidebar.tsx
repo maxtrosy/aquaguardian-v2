@@ -8,8 +8,13 @@ import {
   Settings,
   ChevronRight,
   Waves, // ✅ NUEVO (icono para Estanques)
+  ShieldCheck,
+  Users,
+  ClipboardList,
 } from "lucide-react";
 import { motion } from "motion/react";
+import type { AuthUser } from "../../services/authService";
+import { isAdmin } from "../../utils/permissions";
 
 interface SidebarProps {
   activeItem: string;
@@ -20,6 +25,7 @@ interface SidebarProps {
   sensorsActive?: number;
   sensorsTotal?: number;
   aiStatus?: "OK" | "DEGRADED" | "OFFLINE";
+  currentUser?: AuthUser | null;
 }
 
 type MenuItem = {
@@ -35,6 +41,7 @@ export function Sidebar({
   sensorsActive = 6,
   sensorsTotal = 6,
   aiStatus = "OK",
+  currentUser,
 }: SidebarProps) {
   const menuItems: MenuItem[] = useMemo(
     () => [
@@ -48,6 +55,14 @@ export function Sidebar({
       { id: "pond-status", label: "Estado del Estanque", icon: Droplet },
       { id: "edge-devices", label: "Dispositivos Edge", icon: Cpu },
       { id: "settings", label: "Configuración", icon: Settings },
+    ],
+    []
+  );
+
+  const adminItems: MenuItem[] = useMemo(
+    () => [
+      { id: "admin-users", label: "Usuarios", icon: Users },
+      { id: "admin-audit", label: "Auditoria", icon: ClipboardList },
     ],
     []
   );
@@ -158,6 +173,54 @@ export function Sidebar({
             </motion.button>
           );
         })}
+
+        {isAdmin(currentUser) && (
+          <div className="pt-3">
+            <div className="mb-2 flex items-center gap-2 px-4 text-xs font-medium uppercase tracking-wide text-white/40">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Administracion
+            </div>
+            {adminItems.map((item, index) => {
+              const Icon = item.icon;
+              const isActive = activeItem === item.id || (item.id === "admin-users" && activeItem === "admin");
+
+              return (
+                <motion.button
+                  key={item.id}
+                  type="button"
+                  initial={{ opacity: 0, x: -16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: (menuItems.length + index) * 0.04 }}
+                  onClick={() => onItemClick(item.id)}
+                  onKeyDown={(e) => handleKeyDown(e, item.id)}
+                  className={[
+                    "w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all group relative overflow-hidden",
+                    "focus:outline-none focus-visible:ring-4 focus-visible:ring-[#3FA9F5]/20",
+                    isActive ? "bg-white/15 text-white shadow-lg" : "text-white/70 hover:text-white hover:bg-white/5",
+                  ].join(" ")}
+                  aria-current={isActive ? "page" : undefined}
+                >
+                  {isActive && (
+                    <motion.div
+                      layoutId="activeAdminIndicator"
+                      className="absolute left-0 top-0 bottom-0 w-1 bg-[#2ECC71] rounded-r-full"
+                      transition={{ type: "spring", stiffness: 300, damping: 30 }}
+                    />
+                  )}
+
+                  <div className="relative z-10 flex items-center gap-3 min-w-0">
+                    <div className={["p-1.5 rounded-lg transition-all", isActive ? "bg-white/20" : "bg-white/5"].join(" ")}>
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <span className="text-sm font-medium truncate">{item.label}</span>
+                  </div>
+
+                  <ChevronRight className="relative z-10 w-4 h-4 text-white/40" aria-hidden="true" />
+                </motion.button>
+              );
+            })}
+          </div>
+        )}
       </nav>
 
       {/* Footer */}

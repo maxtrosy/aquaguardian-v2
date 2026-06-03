@@ -12,9 +12,16 @@ import { PondsManagerTab } from "./components/PondsManagerTab";
 import { PondStatusTab } from "./components/PondStatusTab";
 import { DevicesTab } from "./components/DevicesTab";
 import { SettingsTab } from "./components/SettingsTab";
+import { AccessDeniedMessage } from "./components/AccessDeniedMessage";
+import { AdminAuditPage } from "./admin/AdminAuditPage";
+import { AdminUserDetail } from "./admin/AdminUserDetail";
+import { AdminUserForm } from "./admin/AdminUserForm";
+import { AdminUsersPage } from "./admin/AdminUsersPage";
+import { PasswordFlowScreen } from "./auth/PasswordFlows";
 
 import { getEdgeDevices } from "../services/pondService";
-import { clearAuth, getAuthUser, getMe, isAuthenticated, saveAuthUser } from "../services/authService";
+import { clearAuth, getAuthUser, getMe, isAuthenticated, saveAuthUser, type AuthUser } from "../services/authService";
+import { isAdmin } from "../utils/permissions";
 
 const TAB_TITLES: Record<string, string> = {
   dashboard: "Dashboard",
@@ -24,6 +31,8 @@ const TAB_TITLES: Record<string, string> = {
   "pond-status": "Estado del Estanque",
   "edge-devices": "Dispositivos",
   settings: "Configuración",
+  "admin-users": "Administracion / Usuarios",
+  "admin-audit": "Administracion / Auditoria",
 };
 
 function App() {
@@ -32,12 +41,19 @@ function App() {
   );
   const [activeTab, setActiveTab] = useState("dashboard");
   const [sessionKey, setSessionKey] = useState(() => getAuthUser()?.id ?? "anonymous");
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getAuthUser());
+  const [route, setRoute] = useState(() => `${window.location.pathname}${window.location.search}`);
   const [isProfilePanelOpen, setIsProfilePanelOpen] = useState(false);
   const [isAlertsPanelOpen, setIsAlertsPanelOpen] = useState(false);
   const [selectedPond, setSelectedPond] = useState<string>("");
   const [systemOnline, setSystemOnline] = useState(false);
   const [sensorsActive, setSensorsActive] = useState(0);
   const [sensorsTotal, setSensorsTotal] = useState(0);
+
+  const navigate = useCallback((path: string) => {
+    window.history.pushState(null, "", path);
+    setRoute(`${window.location.pathname}${window.location.search}`);
+  }, []);
 
   const handleLogout = useCallback(() => {
     clearAuth();
@@ -49,14 +65,22 @@ function App() {
     setSensorsTotal(0);
     setActiveTab("dashboard");
     setSessionKey("anonymous");
+    setCurrentUser(null);
     setCurrentScreen("login");
-  }, []);
+    navigate("/");
+  }, [navigate]);
 
   useEffect(() => {
     const handleExpired = () => handleLogout();
     window.addEventListener("aquaguardian:auth-expired", handleExpired);
     return () => window.removeEventListener("aquaguardian:auth-expired", handleExpired);
   }, [handleLogout]);
+
+  useEffect(() => {
+    const handlePopState = () => setRoute(`${window.location.pathname}${window.location.search}`);
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   // Validate existing token with /auth/me on app startup
   useEffect(() => {
@@ -67,6 +91,7 @@ function App() {
         const rememberMe = Boolean(localStorage.getItem("aq_user"));
         saveAuthUser(user, rememberMe);
         setSessionKey(user.id);
+        setCurrentUser(user);
       })
       .catch(() => {
         // Token invalid or expired — auth interceptor handles 401 logout
@@ -109,17 +134,64 @@ function App() {
   }, [currentScreen, sessionKey]);
 
   const handleLogin = () => {
-    setSessionKey(getAuthUser()?.id ?? String(Date.now()));
+    const user = getAuthUser();
+    setCurrentUser(user);
+    setSessionKey(user?.id ?? String(Date.now()));
     setSelectedPond("");
     setActiveTab("dashboard");
     setCurrentScreen("dashboard");
   };
 
   const handleRegister = () => setCurrentScreen("dashboard");
-  const handleMenuItemClick = (itemId: string) => setActiveTab(itemId);
+  const handleMenuItemClick = (itemId: string) => {
+    if (itemId === "admin-users") {
+      setActiveTab(itemId);
+      navigate("/admin/users");
+      return;
+    }
+    if (itemId === "admin-audit") {
+      setActiveTab(itemId);
+      navigate("/admin/audit");
+      return;
+    }
+    setActiveTab(itemId);
+    if (window.location.pathname !== "/") navigate("/");
+  };
   const handlePondChange = useCallback((pondId: string) => setSelectedPond(pondId), []);
 
+  const path = route.split("?")[0] || "/";
+  const isAdminRoute = path === "/admin" || path.startsWith("/admin/");
+  const adminActiveTab = path.startsWith("/admin/audit") ? "admin-audit" : "admin-users";
+  const effectiveActiveTab = isAdminRoute ? adminActiveTab : activeTab;
+
+  const renderAdminRoute = () => {
+    if (!isAdmin(currentUser)) {
+      return <AccessDeniedMessage message="Necesitas rol de administrador para ver esta seccion." onBack={() => navigate("/")} />;
+    }
+
+    if (path === "/admin" || path === "/admin/users") {
+      return <AdminUsersPage onNavigate={navigate} />;
+    }
+    if (path === "/admin/users/new") {
+      return <AdminUserForm onNavigate={navigate} />;
+    }
+    const editMatch = path.match(/^\/admin\/users\/([^/]+)\/edit$/);
+    if (editMatch) {
+      return <AdminUserForm userId={decodeURIComponent(editMatch[1])} onNavigate={navigate} />;
+    }
+    const detailMatch = path.match(/^\/admin\/users\/([^/]+)$/);
+    if (detailMatch) {
+      return <AdminUserDetail userId={decodeURIComponent(detailMatch[1])} onNavigate={navigate} />;
+    }
+    if (path === "/admin/audit") {
+      return <AdminAuditPage />;
+    }
+    return <AccessDeniedMessage message="La ruta de administracion no existe." onBack={() => navigate("/admin/users")} />;
+  };
+
   const renderTabContent = () => {
+    if (isAdminRoute) return renderAdminRoute();
+
     switch (activeTab) {
       case "dashboard":
         return <DashboardTab pondId={selectedPond} />;
@@ -140,25 +212,42 @@ function App() {
     }
   };
 
+  if (path === "/accept-invite") {
+    return <PasswordFlowScreen kind="accept-invite" onNavigate={navigate} />;
+  }
+
+  if (path === "/forgot-password") {
+    return <PasswordFlowScreen kind="forgot-password" onNavigate={navigate} />;
+  }
+
+  if (path === "/reset-password") {
+    return <PasswordFlowScreen kind="reset-password" onNavigate={navigate} />;
+  }
+
+  if (path === "/change-password" && isAuthenticated()) {
+    return <PasswordFlowScreen kind="change-password" onNavigate={navigate} />;
+  }
+
   if (currentScreen === "login") {
-    return <LoginScreen onLogin={handleLogin} onSwitchToRegister={() => setCurrentScreen("register")} />;
+    return <LoginScreen onLogin={handleLogin} onSwitchToRegister={() => setCurrentScreen("register")} onNavigate={navigate} />;
   }
 
   if (currentScreen === "register") {
     return <RegisterScreen onRegister={handleRegister} onSwitchToLogin={() => setCurrentScreen("login")} />;
   }
 
-  const title = TAB_TITLES[activeTab] ?? "Dashboard";
+  const title = TAB_TITLES[effectiveActiveTab] ?? "Dashboard";
 
   return (
     <div className="min-h-screen bg-[#F5F7FA]">
       <Sidebar
-        activeItem={activeTab}
+        activeItem={effectiveActiveTab}
         onItemClick={handleMenuItemClick}
         systemOnline={systemOnline}
         sensorsActive={sensorsActive}
         sensorsTotal={sensorsTotal}
         aiStatus="OK"
+        currentUser={currentUser}
       />
 
       <div className="ml-64">
