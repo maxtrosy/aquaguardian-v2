@@ -33,6 +33,20 @@ USE_ML_MODEL=false
 ML_ARTIFACTS_DIR=app/ml/artifacts
 ```
 
+## Scripts de desarrollo
+
+Los scripts detectan automáticamente si el puerto 8000 está ocupado y usan 8001.
+
+```powershell
+# Backend con PyTorch (requiere haber entrenado: python ml/train.py)
+cd apps/api
+.\scripts\run_dev_ml.ps1
+
+# Backend con reglas (siempre disponible, sin torch)
+cd apps/api
+.\scripts\run_dev_rules.ps1
+```
+
 ## Run Without Database
 
 ```bash
@@ -174,6 +188,57 @@ cd apps/api
 ```
 
 The suite covers health/version, auth, pond scoping, measurement ingestion, alert resolution, devices, settings, ML anomaly analysis, multi-user isolation, and the PyTorch fallback path. Tests do not require torch or artifacts to pass.
+
+## Solución de problemas comunes
+
+### Error Errno 10048 — puerto ocupado (Windows)
+
+Síntoma: `error while attempting to bind on address ('127.0.0.1', 8000)`
+
+**Opción A — matar el proceso en el puerto:**
+```powershell
+# Ver qué proceso usa el puerto 8000
+netstat -ano | findstr :8000
+
+# Matar por PID (reemplaza XXXX con el PID real)
+taskkill /PID XXXX /F
+```
+
+**Opción B — usar otro puerto directamente:**
+```powershell
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
+```
+
+**Opción C — usar los scripts (detectan el puerto automáticamente):**
+```powershell
+.\scripts\run_dev_ml.ps1    # PyTorch
+.\scripts\run_dev_rules.ps1  # Reglas
+```
+
+### Cómo probar los endpoints
+
+Reemplaza `8000` por `8001` si usaste otro puerto.
+
+```powershell
+# /ml/status — ver qué engine está activo
+Invoke-RestMethod http://localhost:8000/ml/status
+
+# /ml/anomaly — medición normal
+Invoke-RestMethod -Method Post -Uri "http://localhost:8000/ml/anomaly" `
+  -ContentType "application/json" `
+  -Body '{"pond_id":"p1","temperature":27,"ph":7.2,"oxygen":6.8,"turbidity":18,"nitrite":0.1,"ammonia":0.1}'
+
+# /ml/anomaly — medición crítica
+Invoke-RestMethod -Method Post -Uri "http://localhost:8000/ml/anomaly" `
+  -ContentType "application/json" `
+  -Body '{"pond_id":"p1","temperature":33.5,"ph":5.9,"oxygen":3.2,"turbidity":68,"nitrite":0.2,"ammonia":0.7}'
+
+# /measurements — requiere token de usuario
+Invoke-RestMethod -Method Post -Uri "http://localhost:8000/measurements" `
+  -Headers @{Authorization="Bearer dev-token-user-finca"} `
+  -ContentType "application/json" `
+  -Body '{"pond_id":"finca-pond-001","temperature":33.5,"ph":5.9,"oxygen":3.2,"turbidity":68,"nitrite":0.2,"ammonia":0.7}'
+```
 
 ## MVP Hardening Notes
 

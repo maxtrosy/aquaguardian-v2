@@ -32,6 +32,24 @@ except ImportError:
     _JOBLIB_AVAILABLE = False
 
 
+# ── Helpers ───────────────────────────────────────────────────────────────────
+
+def _is_state_dict(d: dict) -> bool:
+    """
+    Return True if `d` looks like a raw state_dict:
+    its keys are parameter names (contain '.' or are short layer names)
+    rather than checkpoint wrapper keys like 'model_state_dict', 'epoch', etc.
+    """
+    if not d:
+        return False
+    # A state_dict has tensor values; a checkpoint wrapper has dict/int/str values
+    try:
+        import torch as _torch
+        return any(isinstance(v, _torch.Tensor) for v in d.values())
+    except Exception:
+        return False
+
+
 # ── Engine ────────────────────────────────────────────────────────────────────
 
 class AnomalyInferenceEngine:
@@ -78,8 +96,33 @@ class AnomalyInferenceEngine:
         try:
             from app.ml.model import WaterQualityAutoencoder
             model = WaterQualityAutoencoder()
-            state = torch.load(model_path, map_location="cpu", weights_only=True)
-            model.load_state_dict(state)
+
+            checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
+
+            # Support multiple checkpoint formats:
+            #   1. Raw state_dict / OrderedDict  → use directly
+            #   2. {"model_state_dict": ...}     → unwrap
+            #   3. {"state_dict": ...}           → unwrap
+            #   4. Full nn.Module saved via torch.save(model) → not supported, log clearly
+            if isinstance(checkpoint, dict) and not _is_state_dict(checkpoint):
+                if "model_state_dict" in checkpoint:
+                    state_dict = checkpoint["model_state_dict"]
+                    logger.info("Checkpoint format: dict with 'model_state_dict'")
+                elif "state_dict" in checkpoint:
+                    state_dict = checkpoint["state_dict"]
+                    logger.info("Checkpoint format: dict with 'state_dict'")
+                else:
+                    keys = list(checkpoint.keys())
+                    logger.warning(
+                        "Unknown checkpoint format – keys: %s – using rules fallback", keys
+                    )
+                    return
+            else:
+                # Raw OrderedDict / state_dict
+                state_dict = checkpoint
+                logger.info("Checkpoint format: raw state_dict (OrderedDict)")
+
+            model.load_state_dict(state_dict)
             model.eval()
             self._model = model
 
