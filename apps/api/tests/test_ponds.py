@@ -4,8 +4,8 @@ def pond_ids(response):
 
 def test_list_ponds_by_user(client, admin_headers, finca_headers, tecnico_headers):
     assert pond_ids(client.get("/ponds", headers=admin_headers)) == ["pond-001", "pond-002", "pond-003"]
-    assert pond_ids(client.get("/ponds", headers=finca_headers)) == ["finca-pond-001", "finca-pond-002"]
-    assert pond_ids(client.get("/ponds", headers=tecnico_headers)) == ["tech-pond-001"]
+    assert pond_ids(client.get("/ponds", headers=finca_headers)) == ["pond-004", "pond-005"]
+    assert pond_ids(client.get("/ponds", headers=tecnico_headers)) == ["pond-006"]
 
 
 def test_cannot_get_foreign_pond(client, finca_headers):
@@ -23,7 +23,7 @@ def test_pond_status_fields(client, admin_headers):
 
 
 def test_pond_history(client, finca_headers):
-    response = client.get("/ponds/finca-pond-001/history", headers=finca_headers)
+    response = client.get("/ponds/pond-004/history", headers=finca_headers)
     assert response.status_code == 200
     assert isinstance(response.json(), list)
     assert response.json()

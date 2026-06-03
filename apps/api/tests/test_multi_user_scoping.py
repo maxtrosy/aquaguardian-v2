@@ -1,6 +1,6 @@
 def test_multi_user_scoping_after_measurement(client, admin_headers, finca_headers, tecnico_headers):
     payload = {
-        "pond_id": "finca-pond-001",
+        "pond_id": "pond-004",
         "temperature": 34,
         "ph": 5.7,
         "oxygen": 2.8,
@@ -16,7 +16,7 @@ def test_multi_user_scoping_after_measurement(client, admin_headers, finca_heade
     admin_alerts = client.get("/alerts", headers=admin_headers).json()
     tecnico_alerts = client.get("/alerts", headers=tecnico_headers).json()
 
-    created_alert = {"id": alert_id, "pond_id": "finca-pond-001"}
+    created_alert = {"id": alert_id, "pond_id": "pond-004"}
     assert created_alert in [{"id": item["id"], "pond_id": item["pond_id"]} for item in finca_alerts]
     assert created_alert not in [{"id": item["id"], "pond_id": item["pond_id"]} for item in admin_alerts]
     assert created_alert not in [{"id": item["id"], "pond_id": item["pond_id"]} for item in tecnico_alerts]
@@ -26,5 +26,5 @@ def test_multi_user_scoping_after_measurement(client, admin_headers, finca_heade
     tecnico_ponds = {item["pond_id"] for item in client.get("/ponds", headers=tecnico_headers).json()}
 
     assert admin_ponds == {"pond-001", "pond-002", "pond-003"}
-    assert finca_ponds == {"finca-pond-001", "finca-pond-002"}
-    assert tecnico_ponds == {"tech-pond-001"}
+    assert finca_ponds == {"pond-004", "pond-005"}
+    assert tecnico_ponds == {"pond-006"}

@@ -125,7 +125,7 @@ def default_settings(pond_id: str) -> Dict[str, Any]:
 
 
 def _demo_values(pond_id: str, index: int) -> Dict[str, float]:
-    if ("003" in pond_id or pond_id.startswith("tech-")) and index >= 19:
+    if ("003" in pond_id or "006" in pond_id) and index >= 19:
         return {
             "ph": round(uniform(5.4, 6.2), 2),
             "oxygen": round(uniform(2.4, 3.8), 2),
@@ -134,7 +134,7 @@ def _demo_values(pond_id: str, index: int) -> Dict[str, float]:
             "ammonia": round(uniform(0.55, 0.9), 3),
             "nitrite": round(uniform(0.35, 0.7), 3),
         }
-    if ("002" in pond_id or pond_id.startswith("finca-")) and index >= 16:
+    if ("002" in pond_id or "004" in pond_id or "005" in pond_id) and index >= 16:
         return {
             "ph": round(uniform(6.2, 6.7), 2),
             "oxygen": round(uniform(3.7, 4.5), 2),
@@ -325,22 +325,22 @@ def seed_demo_data() -> None:
     _seed_ponds(
         finca_store,
         [
-            ("finca-pond-001", "Estanque Tilapia Norte", "Finca Demo Norte", "normal"),
-            ("finca-pond-002", "Estanque Camaron Sur", "Finca Demo Sur", "warning"),
+            ("pond-004", "Estanque Tilapia Norte", "Finca Demo Norte", "normal"),
+            ("pond-005", "Estanque Camarón Sur", "Finca Demo Sur", "warning"),
         ],
     )
     _seed_measurements(finca_store)
     _seed_alerts(
         finca_store,
         [
-            ("finca-pond-002", "Turbidez alta", "La turbidez esta por encima del rango esperado.", "medium", 3),
+            ("pond-005", "Turbidez alta", "La turbidez esta por encima del rango esperado.", "medium", 3),
         ],
     )
     _seed_devices(
         finca_store,
         [
-            ("finca-edge-001", "finca-pond-001", "Sensor Finca Norte", "online", 92, 0),
-            ("finca-edge-002", "finca-pond-002", "Sensor Finca Sur", "online", 69, 1),
+            ("finca-edge-001", "pond-004", "Sensor Finca Norte", "online", 92, 0),
+            ("finca-edge-002", "pond-005", "Sensor Finca Sur", "online", 69, 1),
         ],
     )
 
@@ -348,20 +348,20 @@ def seed_demo_data() -> None:
     _seed_ponds(
         tecnico_store,
         [
-            ("tech-pond-001", "Estanque Auditoria", "Visita Tecnica", "critical"),
+            ("pond-006", "Estanque Auditoria", "Visita Tecnica", "critical"),
         ],
     )
     _seed_measurements(tecnico_store)
     _seed_alerts(
         tecnico_store,
         [
-            ("tech-pond-001", "Revision urgente", "Lecturas criticas detectadas durante la visita tecnica.", "high", 1),
+            ("pond-006", "Revision urgente", "Lecturas criticas detectadas durante la visita tecnica.", "high", 1),
         ],
     )
     _seed_devices(
         tecnico_store,
         [
-            ("tech-edge-001", "tech-pond-001", "Sensor Tecnico Portatil", "online", 56, 0),
+            ("tech-edge-001", "pond-006", "Sensor Tecnico Portatil", "online", 56, 0),
         ],
     )
 
