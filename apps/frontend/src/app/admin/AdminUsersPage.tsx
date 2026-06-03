@@ -14,6 +14,8 @@ import {
 
 import {
   activateUser,
+  assignmentLabel,
+  assignmentPondIds,
   deactivateUser,
   deleteUser,
   forcePasswordReset,
@@ -58,7 +60,7 @@ export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
     const term = query.trim().toLowerCase();
     if (!term) return users;
     return users.filter((user) =>
-      [user.name, user.email, user.role, user.invite_status, ...user.pond_assignments]
+      [user.name, user.email, user.role, user.invite_status, ...user.pond_assignments.map(assignmentLabel)]
         .join(" ")
         .toLowerCase()
         .includes(term)
@@ -177,8 +179,8 @@ export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
                             className="max-w-48 rounded-md bg-gray-100 px-2 py-1 text-left text-xs text-gray-700 hover:bg-gray-200"
                           >
                             {user.pond_assignments.length
-                              ? user.pond_assignments.join(", ")
-                              : "Sin asignaciones"}
+                              ? assignmentPondIds(user).join(", ")
+                              : "Sin asignaciones explicitas"}
                           </button>
                         </td>
                         <td className="px-4 py-3 text-gray-600">{formatDateTime(user.last_login_at)}</td>

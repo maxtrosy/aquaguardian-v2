@@ -86,6 +86,11 @@ class PondAssignmentPayload(BaseModel):
         return cleaned
 
 
+class AdminUserPondAssignment(BaseModel):
+    pond_id: str
+    pond_name: Optional[str] = None
+
+
 class AdminUserResponse(BaseModel):
     id: str
     email: str
@@ -96,4 +101,4 @@ class AdminUserResponse(BaseModel):
     last_login_at: Optional[str] = None
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
-    pond_assignments: list[str] = []
+    pond_assignments: list[AdminUserPondAssignment] = []

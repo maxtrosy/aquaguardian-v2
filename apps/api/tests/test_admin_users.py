@@ -174,6 +174,73 @@ def test_admin_can_assign_pond(client, admin_headers):
     )
     assert response.status_code == 200
     assert response.json()["pond_id"] == "pond-001"
+    assert response.json()["pond_name"] == "Estanque Principal"
+
+
+def test_admin_users_returns_assignment_array_contract(client, admin_headers):
+    response = client.get("/admin/users", headers=admin_headers)
+
+    assert response.status_code == 200
+    users = response.json()
+    assert isinstance(users, list)
+    assert all(isinstance(user["pond_assignments"], list) for user in users)
+    assert any(user["id"] == "user-finca" and user["pond_assignments"] == [] for user in users)
+
+
+def test_admin_user_detail_returns_explicit_assignments(client, admin_headers):
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "zahir@example.com", "name": "Zahir", "role": "technician"},
+    ).json()
+    for pond_id in ("pond-001", "pond-002"):
+        response = client.post(
+            f"/admin/users/{created['id']}/pond-assignments",
+            headers=admin_headers,
+            json={"pond_id": pond_id, "role": "technician"},
+        )
+        assert response.status_code == 200
+
+    detail = client.get(f"/admin/users/{created['id']}", headers=admin_headers)
+
+    assert detail.status_code == 200
+    assignments = detail.json()["pond_assignments"]
+    assert assignments == [
+        {"pond_id": "pond-001", "pond_name": "Estanque Principal"},
+        {"pond_id": "pond-002", "pond_name": "Estanque Juveniles"},
+    ]
+
+
+def test_admin_assignment_post_delete_and_no_duplicates(client, admin_headers):
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "assignments@example.com", "name": "Assignments", "role": "viewer"},
+    ).json()
+
+    first = client.post(
+        f"/admin/users/{created['id']}/pond-assignments",
+        headers=admin_headers,
+        json={"pond_id": "pond-001", "role": "viewer"},
+    )
+    duplicate = client.post(
+        f"/admin/users/{created['id']}/pond-assignments",
+        headers=admin_headers,
+        json={"pond_id": "pond-001", "role": "viewer"},
+    )
+
+    assert first.status_code == 200
+    assert duplicate.status_code == 200
+    detail = client.get(f"/admin/users/{created['id']}", headers=admin_headers).json()
+    assert detail["pond_assignments"] == [{"pond_id": "pond-001", "pond_name": "Estanque Principal"}]
+
+    removed = client.delete(
+        f"/admin/users/{created['id']}/pond-assignments/pond-001",
+        headers=admin_headers,
+    )
+    assert removed.status_code == 200
+    detail_after = client.get(f"/admin/users/{created['id']}", headers=admin_headers).json()
+    assert detail_after["pond_assignments"] == []
 
 
 def test_audit_log_created_when_admin_creates_user(client, admin_headers):

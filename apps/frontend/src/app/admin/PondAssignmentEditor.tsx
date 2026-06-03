@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Plus, X } from "lucide-react";
 
-import { assignPond, removePondAssignment, type AdminUser } from "../../services/adminService";
+import { assignPond, assignmentLabel, assignmentPondIds, removePondAssignment, type AdminUser } from "../../services/adminService";
 import { getPonds, type PondInfo } from "../../services/pondService";
 import { errorMessage } from "./adminUtils";
 
@@ -31,8 +31,9 @@ export function PondAssignmentEditor({ user, onChanged, compact = false }: PondA
     };
   }, []);
 
-  const assigned = new Set(user.pond_assignments);
-  const available = useMemo(() => ponds.filter((pond) => !assigned.has(pond.pond_id)), [ponds, user.pond_assignments]);
+  const assignedIds = useMemo(() => assignmentPondIds(user), [user.pond_assignments]);
+  const assigned = useMemo(() => new Set(assignedIds), [assignedIds]);
+  const available = useMemo(() => ponds.filter((pond) => !assigned.has(pond.pond_id)), [ponds, assigned]);
 
   const handleAssign = async () => {
     if (!selectedPond) return;
@@ -68,32 +69,32 @@ export function PondAssignmentEditor({ user, onChanged, compact = false }: PondA
       {!compact && (
         <div>
           <h4 className="text-sm font-semibold text-gray-900">Estanques asignados</h4>
-          <p className="text-xs text-gray-500">Controla que estanques puede consultar este usuario.</p>
+          <p className="text-xs text-gray-500">Controla asignaciones explicitas; el usuario podria tener acceso adicional por propiedad o rol.</p>
         </div>
       )}
 
       <div className="flex flex-wrap gap-2">
         {user.pond_assignments.length ? (
-          user.pond_assignments.map((pondId) => (
+          user.pond_assignments.map((assignment) => (
             <span
-              key={pondId}
+              key={assignment.pond_id}
               className="inline-flex items-center gap-2 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800"
             >
               <Link className="h-3.5 w-3.5" />
-              {pondId}
+              {assignmentLabel(assignment)}
               <button
                 type="button"
-                onClick={() => handleRemove(pondId)}
+                onClick={() => handleRemove(assignment.pond_id)}
                 disabled={isSaving}
                 className="rounded p-0.5 hover:bg-blue-100 disabled:opacity-50"
-                aria-label={`Quitar ${pondId}`}
+                aria-label={`Quitar ${assignment.pond_id}`}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             </span>
           ))
         ) : (
-          <p className="text-sm text-gray-500">Sin estanques asignados.</p>
+          <p className="text-sm text-gray-500">Sin asignaciones explicitas.</p>
         )}
       </div>
 

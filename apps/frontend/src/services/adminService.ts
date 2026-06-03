@@ -3,6 +3,11 @@ import { api } from "./api";
 export type UserRole = "admin" | "owner" | "technician" | "viewer";
 export type InviteStatus = "active" | "pending_invite" | "disabled" | "password_reset_required" | string;
 
+export type AdminPondAssignment = {
+  pond_id: string;
+  pond_name?: string | null;
+};
+
 export type AdminUser = {
   id: string;
   email: string;
@@ -13,7 +18,7 @@ export type AdminUser = {
   last_login_at?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
-  pond_assignments: string[];
+  pond_assignments: AdminPondAssignment[];
   invite_token?: string | null;
 };
 
@@ -56,10 +61,25 @@ export type TokenActionResponse = {
 };
 
 function normalizeUser(user: AdminUser): AdminUser {
+  const rawAssignments = Array.isArray(user.pond_assignments) ? user.pond_assignments : [];
   return {
     ...user,
-    pond_assignments: Array.isArray(user.pond_assignments) ? user.pond_assignments : [],
+    pond_assignments: rawAssignments
+      .map((item: any) => {
+        if (typeof item === "string") return { pond_id: item, pond_name: null };
+        if (item?.pond_id) return { pond_id: String(item.pond_id), pond_name: item.pond_name ?? null };
+        return null;
+      })
+      .filter((item): item is AdminPondAssignment => Boolean(item?.pond_id)),
   };
+}
+
+export function assignmentPondIds(user: Pick<AdminUser, "pond_assignments">): string[] {
+  return user.pond_assignments.map((assignment) => assignment.pond_id);
+}
+
+export function assignmentLabel(assignment: AdminPondAssignment): string {
+  return assignment.pond_name ? `${assignment.pond_id} - ${assignment.pond_name}` : assignment.pond_id;
 }
 
 export async function listUsers(): Promise<AdminUser[]> {

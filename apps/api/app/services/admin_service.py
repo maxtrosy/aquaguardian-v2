@@ -53,6 +53,7 @@ def audit(db: Optional[Session], actor_user_id: Optional[str], action: str, targ
 
 
 def memory_public_user(user: Dict) -> Dict:
+    assignments = user.get("pond_assignments", [])
     return {
         "id": user["id"],
         "email": user["email"],
@@ -63,14 +64,39 @@ def memory_public_user(user: Dict) -> Dict:
         "last_login_at": user.get("last_login_at"),
         "created_at": user.get("created_at"),
         "updated_at": user.get("updated_at"),
-        "pond_assignments": user.get("pond_assignments", []),
+        "pond_assignments": normalize_memory_assignments(assignments),
     }
+
+
+def normalize_memory_assignments(assignments: List) -> List[Dict]:
+    result = []
+    for item in assignments or []:
+        pond_id = item.get("pond_id") if isinstance(item, dict) else item
+        if not pond_id:
+            continue
+        pond_name = item.get("pond_name") if isinstance(item, dict) else memory_pond_name(pond_id)
+        result.append({"pond_id": pond_id, "pond_name": pond_name})
+    return result
+
+
+def memory_pond_name(pond_id: str) -> Optional[str]:
+    for data in demo_store.USER_DATA.values():
+        pond = data.get("ponds", {}).get(pond_id)
+        if pond:
+            return pond.get("name")
+    return None
 
 
 def user_response(db: Optional[Session], user) -> Dict:
     if data_service.use_database(db):
         data = users_repository.public_user(user)
-        data["pond_assignments"] = [item["pond_id"] for item in pond_assignments_repository.list_assignments_by_user(db, user.id)]
+        data["pond_assignments"] = [
+            {
+                "pond_id": item["pond_id"],
+                "pond_name": item.get("pond_name"),
+            }
+            for item in pond_assignments_repository.list_assignments_by_user(db, user.id)
+        ]
         return data
     return memory_public_user(user)
 
@@ -277,16 +303,18 @@ def assign_pond(db: Optional[Session], actor_user_id: str, user_id: str, payload
     if not user:
         return None
     if data_service.use_database(db):
-        if not get_pond_by_id(db, actor_user_id, payload.pond_id, is_admin=True):
+        pond = get_pond_by_id(db, actor_user_id, payload.pond_id, is_admin=True)
+        if not pond:
             return None
         row = pond_assignments_repository.create_assignment(db, user_id, payload.pond_id, payload.role, created_by=actor_user_id)
         audit(db, actor_user_id, "admin_assign_pond", "pond_assignment", "{0}:{1}".format(user_id, payload.pond_id))
-        return pond_assignments_repository.assignment_to_dict(row)
+        return pond_assignments_repository.assignment_to_dict(row, pond.name)
     user.setdefault("pond_assignments", [])
-    if payload.pond_id not in user["pond_assignments"]:
-        user["pond_assignments"].append(payload.pond_id)
+    assigned_ids = {item["pond_id"] for item in normalize_memory_assignments(user["pond_assignments"])}
+    if payload.pond_id not in assigned_ids:
+        user["pond_assignments"].append({"pond_id": payload.pond_id, "pond_name": memory_pond_name(payload.pond_id)})
     audit(db, actor_user_id, "admin_assign_pond", "pond_assignment", "{0}:{1}".format(user_id, payload.pond_id))
-    return {"user_id": user_id, "pond_id": payload.pond_id, "role": payload.role, "created_by": actor_user_id}
+    return {"user_id": user_id, "pond_id": payload.pond_id, "pond_name": memory_pond_name(payload.pond_id), "role": payload.role, "created_by": actor_user_id}
 
 
 def remove_pond_assignment(db: Optional[Session], actor_user_id: str, user_id: str, pond_id: str) -> bool:
@@ -299,9 +327,14 @@ def remove_pond_assignment(db: Optional[Session], actor_user_id: str, user_id: s
     if not user:
         return False
     assignments = user.setdefault("pond_assignments", [])
-    if pond_id not in assignments:
+    assigned_ids = {item["pond_id"] for item in normalize_memory_assignments(assignments)}
+    if pond_id not in assigned_ids:
         return False
-    assignments.remove(pond_id)
+    user["pond_assignments"] = [
+        item
+        for item in assignments
+        if (item.get("pond_id") if isinstance(item, dict) else item) != pond_id
+    ]
     audit(db, actor_user_id, "admin_remove_pond_assignment", "pond_assignment", "{0}:{1}".format(user_id, pond_id))
     return True
 

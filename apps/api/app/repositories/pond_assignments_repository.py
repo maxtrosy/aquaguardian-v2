@@ -3,6 +3,7 @@ from typing import Dict, List
 
 from sqlalchemy.orm import Session
 
+from app.models.pond import Pond
 from app.models.pond_assignment import PondAssignment
 
 
@@ -21,11 +22,12 @@ def list_assigned_ponds(db: Session, user_id: str) -> List[str]:
     return [r.pond_id for r in rows]
 
 
-def assignment_to_dict(row: PondAssignment) -> Dict:
+def assignment_to_dict(row: PondAssignment, pond_name: str = None) -> Dict:
     return {
         "id": row.id,
         "user_id": row.user_id,
         "pond_id": row.pond_id,
+        "pond_name": pond_name,
         "role": row.role,
         "created_by": row.created_by,
         "created_at": row.created_at.isoformat() if row.created_at else None,
@@ -33,8 +35,14 @@ def assignment_to_dict(row: PondAssignment) -> Dict:
 
 
 def list_assignments_by_user(db: Session, user_id: str) -> List[Dict]:
-    rows = db.query(PondAssignment).filter(PondAssignment.user_id == user_id).order_by(PondAssignment.pond_id.asc()).all()
-    return [assignment_to_dict(row) for row in rows]
+    rows = (
+        db.query(PondAssignment, Pond.name)
+        .outerjoin(Pond, Pond.pond_id == PondAssignment.pond_id)
+        .filter(PondAssignment.user_id == user_id)
+        .order_by(PondAssignment.pond_id.asc())
+        .all()
+    )
+    return [assignment_to_dict(row, pond_name) for row, pond_name in rows]
 
 
 def create_assignment(db: Session, user_id: str, pond_id: str, role: str = "technician", created_by: str = None) -> PondAssignment:
