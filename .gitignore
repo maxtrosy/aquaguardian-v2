@@ -30,7 +30,7 @@ coverage/
 *.sqlite3
 *.db
 
-# ML artifacts grandes
+# ML artifacts y datos generados
 *.ckpt
 *.mindir
 *.mslite
@@ -39,6 +39,11 @@ coverage/
 *.pkl
 *.joblib
 *.npy
+ml/data/*.csv
+apps/api/app/ml/artifacts/autoencoder.pt
+apps/api/app/ml/artifacts/scaler.joblib
+apps/api/app/ml/artifacts/metadata.json
+apps/api/app/ml/artifacts/metrics.json
 
 # Keep example env files
 !.env.example

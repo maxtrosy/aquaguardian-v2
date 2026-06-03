@@ -18,6 +18,13 @@ class Settings:
         "yes",
         "on",
     }
+    use_ml_model: bool = os.getenv("USE_ML_MODEL", "false").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    ml_artifacts_dir: str = os.getenv("ML_ARTIFACTS_DIR", "app/ml/artifacts")
 
     @property
     def database_enabled(self) -> bool:

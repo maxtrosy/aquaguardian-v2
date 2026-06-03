@@ -27,6 +27,10 @@ CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,h
 
 USE_DATABASE=false
 # DATABASE_URL=postgresql://user:password@host.neon.tech/aquaguardian?sslmode=require
+
+# ML engine (Phase 4)
+USE_ML_MODEL=false
+ML_ARTIFACTS_DIR=app/ml/artifacts
 ```
 
 ## Run Without Database
@@ -79,6 +83,47 @@ dev-token-user-finca
 dev-token-user-tecnico
 ```
 
+## Run With PyTorch Autoencoder (Phase 4)
+
+First train the model locally (requires `torch`, `numpy`, `scikit-learn`, `joblib`):
+
+```bash
+python ml/generate_dataset.py
+python ml/train.py
+```
+
+Then enable the engine:
+
+```bash
+# PowerShell
+cd apps/api
+$env:USE_ML_MODEL="true"
+python -m uvicorn app.main:app --reload
+
+# Bash / Linux
+USE_ML_MODEL=true python -m uvicorn app.main:app --reload
+```
+
+Check engine status:
+
+```bash
+GET http://localhost:8000/ml/status
+```
+
+Expected with PyTorch:
+
+```json
+{"status":"ready","engine":"pytorch-autoencoder","model_available":true,"framework":"PyTorch"}
+```
+
+Expected without artifacts (fallback):
+
+```json
+{"status":"ready","engine":"rules-fallback","model_available":false,"framework":"rules"}
+```
+
+The API never crashes regardless of model availability.
+
 ## Architecture
 
 - `app/services/demo_store.py`: in-memory demo data and user-scoped fallback.
@@ -86,6 +131,11 @@ dev-token-user-tecnico
 - `app/models/`: SQLAlchemy tables.
 - `app/repositories/`: database queries.
 - `app/services/data_service.py`: hybrid layer choosing memory or database.
+- `app/services/anomaly_service.py`: hybrid ML/rules anomaly engine.
+- `app/ml/model.py`: PyTorch autoencoder architecture (6→16→8→3→8→16→6).
+- `app/ml/preprocessing.py`: feature extraction and scaling.
+- `app/ml/inference.py`: inference engine with graceful degradation.
+- `app/ml/artifacts/`: trained model files (not committed to git).
 - `alembic/`: database migrations.
 - `scripts/seed_demo_data.py`: copies demo users/data into PostgreSQL.
 
@@ -123,7 +173,7 @@ cd apps/api
 .\scripts\run_tests.ps1
 ```
 
-The suite covers health/version, auth, pond scoping, measurement ingestion, alert resolution, devices, settings, ML anomaly analysis and multi-user isolation.
+The suite covers health/version, auth, pond scoping, measurement ingestion, alert resolution, devices, settings, ML anomaly analysis, multi-user isolation, and the PyTorch fallback path. Tests do not require torch or artifacts to pass.
 
 ## MVP Hardening Notes
 

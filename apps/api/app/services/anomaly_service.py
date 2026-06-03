@@ -1,10 +1,71 @@
+"""
+anomaly_service.py
+------------------
+Hybrid anomaly detection service.
+
+Priority:
+  1. PyTorch autoencoder (if USE_ML_MODEL=true and artifacts exist)
+  2. Rule-based engine (fallback, always available)
+
+Public API:
+  analyze_measurement(data: dict) -> dict
+"""
+
+import logging
 from typing import Any, Dict, List
 
 from app.core.config import settings
 
+logger = logging.getLogger("app.services.anomaly_service")
 
-THRESHOLD = 0.4
+# ── Rules fallback constants ───────────────────────────────────────────────────
 
+RULES_THRESHOLD = 0.4
+RULES_ENGINE    = "rules-fallback"
+RULES_VERSION   = "rules-mvp-v1"
+
+
+# ── PyTorch engine (lazy singleton) ───────────────────────────────────────────
+
+_pytorch_engine = None
+_pytorch_engine_initialized = False
+
+
+def _get_pytorch_engine():
+    """Lazy-load and cache the PyTorch inference engine."""
+    global _pytorch_engine, _pytorch_engine_initialized
+    if _pytorch_engine_initialized:
+        return _pytorch_engine
+    _pytorch_engine_initialized = True
+
+    if not settings.use_ml_model:
+        logger.debug("USE_ML_MODEL=false – PyTorch engine disabled")
+        return None
+
+    try:
+        import os
+        from app.ml.inference import AnomalyInferenceEngine
+
+        # Resolve artifacts_dir: absolute or relative to the api root
+        artifacts_dir = settings.ml_artifacts_dir
+        if not os.path.isabs(artifacts_dir):
+            api_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
+            artifacts_dir = os.path.join(api_root, artifacts_dir)
+
+        engine = AnomalyInferenceEngine(artifacts_dir=artifacts_dir)
+        if engine.is_available():
+            logger.info("PyTorch autoencoder engine ready – artifacts_dir=%s", artifacts_dir)
+        else:
+            logger.info("PyTorch engine loaded but artifacts unavailable – using rules fallback")
+        _pytorch_engine = engine
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Could not initialize PyTorch engine: %s – using rules fallback", exc)
+        _pytorch_engine = None
+
+    return _pytorch_engine
+
+
+# ── Rules engine ──────────────────────────────────────────────────────────────
 
 def _oxygen_value(data: Dict[str, Any]) -> float:
     oxygen = data.get("oxygen")
@@ -16,7 +77,7 @@ def _oxygen_value(data: Dict[str, Any]) -> float:
     return 0.0
 
 
-def analyze_measurement(data: Dict[str, Any]) -> Dict[str, Any]:
+def _analyze_with_rules(data: Dict[str, Any]) -> Dict[str, Any]:
     messages: List[str] = []
     recommendations: List[str] = []
     score = 0.0
@@ -79,11 +140,88 @@ def analyze_measurement(data: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "score": score,
         "anomaly_score": score,
-        "threshold": THRESHOLD,
+        "threshold": RULES_THRESHOLD,
         "is_anomaly": is_anomaly,
         "severity": severity,
         "status": status,
         "messages": messages,
         "recommendations": recommendations,
-        "model_version": settings.model_version,
+        "model_version": RULES_VERSION,
+        "engine": RULES_ENGINE,
+    }
+
+
+# ── Public API ────────────────────────────────────────────────────────────────
+
+def analyze_measurement(data: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Analyze a measurement dict and return anomaly result.
+
+    Tries PyTorch engine first (if enabled), falls back to rules on any failure.
+    Always returns a dict with keys:
+      score, anomaly_score, threshold, is_anomaly, severity, status,
+      messages, recommendations, model_version, engine
+    """
+    engine = _get_pytorch_engine()
+
+    if engine is not None and engine.is_available():
+        try:
+            result = engine.predict(data)
+            # Ensure model_version is set in settings for context
+            return result
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "PyTorch engine predict() failed: %s – falling back to rules", exc
+            )
+
+    return _analyze_with_rules(data)
+
+
+def get_engine_status() -> Dict[str, Any]:
+    """Return current engine status info for /ml/status endpoint."""
+    engine = _get_pytorch_engine()
+
+    if engine is not None and engine.is_available():
+        meta = engine.metadata()
+        return {
+            "engine": "pytorch-autoencoder",
+            "model_available": True,
+            "model_version": meta.get("model_version", "pytorch-ae-v1"),
+            "framework": "PyTorch",
+            "message": "PyTorch autoencoder engine is active.",
+        }
+
+    return {
+        "engine": "rules-fallback",
+        "model_available": False,
+        "model_version": RULES_VERSION,
+        "framework": "rules",
+        "message": (
+            "Rule-based anomaly engine active. "
+            "Set USE_ML_MODEL=true and provide artifacts to enable PyTorch."
+        ),
+    }
+
+
+def get_engine_metadata() -> Dict[str, Any]:
+    """Return model metadata (real if PyTorch, fallback otherwise)."""
+    engine = _get_pytorch_engine()
+
+    if engine is not None and engine.is_available():
+        return engine.metadata()
+
+    return {
+        "model_name": "AquaGuardian Anomaly Engine",
+        "model_version": RULES_VERSION,
+        "framework": "rules",
+        "threshold": RULES_THRESHOLD,
+        "features": ["temperature", "ph", "oxygen", "turbidity", "nitrite", "ammonia"],
+        "input_features": [
+            "temperature", "ph", "oxygen", "dissolved_oxygen",
+            "turbidity", "nitrite", "ammonia",
+        ],
+        "output": [
+            "score", "anomaly_score", "threshold", "is_anomaly",
+            "severity", "status", "messages", "recommendations", "model_version",
+        ],
     }
