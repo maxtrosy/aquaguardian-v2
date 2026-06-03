@@ -23,4 +23,13 @@ class PondAssignment(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
-    user = relationship("User")
+    user = relationship(
+        "User",
+        foreign_keys=[user_id],
+        back_populates="pond_assignments",
+    )
+    created_by_user = relationship(
+        "User",
+        foreign_keys=[created_by],
+        back_populates="created_pond_assignments",
+    )

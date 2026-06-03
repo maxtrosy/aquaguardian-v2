@@ -24,3 +24,13 @@ class User(Base):
     alerts = relationship("Alert", back_populates="user")
     devices = relationship("Device", back_populates="user")
     settings = relationship("PondSettings", back_populates="user")
+    pond_assignments = relationship(
+        "PondAssignment",
+        foreign_keys="PondAssignment.user_id",
+        back_populates="user",
+    )
+    created_pond_assignments = relationship(
+        "PondAssignment",
+        foreign_keys="PondAssignment.created_by",
+        back_populates="created_by_user",
+    )
