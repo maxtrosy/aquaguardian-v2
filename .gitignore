@@ -1,0 +1,41 @@
+﻿# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+venv/
+venv-ms39/
+.env
+*.log
+
+# Node
+node_modules/
+dist/
+.env.local
+.env.production
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Test/output
+stress_test_output_demo/
+coverage/
+.pytest_cache/
+
+# Database
+*.sqlite3
+*.db
+
+# ML artifacts grandes
+*.ckpt
+*.mindir
+*.mslite
+*.pt
+*.pth
+*.pkl
+*.joblib
+*.npy
+
+# Keep example env files
+!.env.example
