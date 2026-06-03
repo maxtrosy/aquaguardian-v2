@@ -19,6 +19,7 @@ import {
   type StatusResponse,
   type HistoryRow,
 } from "../../services/pondService";
+import { dateToMillis, formatChartTime, formatDateTime } from "../../utils/date";
 
 type Measurement = HistoryRow;
 
@@ -40,15 +41,11 @@ function pctChange(series: number[]) {
 }
 
 function toTimeLabel(ts: string) {
-  const d = new Date(ts);
-  if (Number.isNaN(d.getTime())) return "--:--";
-  return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return formatChartTime(ts);
 }
 
 function humanDateTime(ts: string) {
-  const d = new Date(ts);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleString();
+  return formatDateTime(ts);
 }
 
 function statusCardTone(value: string | undefined | null) {
@@ -107,7 +104,7 @@ export function DashboardTab({ pondId }: { pondId: string }) {
 
           // ✅ asegura orden por timestamp asc
           next.sort(
-            (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+            (a, b) => dateToMillis(a.timestamp) - dateToMillis(b.timestamp)
           );
 
           const nextLastTs = next.at(-1)?.timestamp ?? null;
@@ -355,3 +352,4 @@ export function DashboardTab({ pondId }: { pondId: string }) {
     </div>
   );
 }
+

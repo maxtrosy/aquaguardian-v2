@@ -21,7 +21,7 @@ USERS: Dict[str, Dict[str, Any]] = {
         "name": "Finca Demo",
         "email": "finca@aquaguardian.com",
         "password": "finca12345",
-        "role": "operator",
+        "role": "owner",
     },
     "tecnico@aquaguardian.com": {
         "id": "user-tecnico",

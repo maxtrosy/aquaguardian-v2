@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { TriangleAlert, CheckCircle, Clock, X } from "lucide-react";
 
 import { getPondAlerts, type AlertRow } from "../../services/pondService";
+import { dateToMillis, formatDateTime } from "../../utils/date";
 
 interface Alert {
   id: string;
@@ -83,7 +84,7 @@ export function AlertsTab({ pondId }: { pondId: string }) {
 
         // ordenar por timestamp desc (más recientes arriba)
         const sorted = [...safe].sort(
-          (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+          (a, b) => dateToMillis(b.timestamp) - dateToMillis(a.timestamp)
         );
 
         const mapped: Alert[] = sorted.map((row, idx) => {
@@ -95,7 +96,7 @@ export function AlertsTab({ pondId }: { pondId: string }) {
             id,
             type: buildType(row.severity),
             severity,
-            timestamp: new Date(row.timestamp).toLocaleString(),
+            timestamp: formatDateTime(row.timestamp),
             status,
             description: buildDescription(row),
             recommendation: buildRecommendation(severity),

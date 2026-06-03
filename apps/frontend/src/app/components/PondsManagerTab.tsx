@@ -19,14 +19,12 @@ import {
   type PondCreateInput,
   type PondUpdateInput,
 } from "../../services/pondService";
+import { formatDateTime } from "../../utils/date";
 
 type ModalMode = "create" | "edit";
 
 function formatDate(value?: string | null) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value; // por si llega en otro formato
-  return d.toLocaleString();
+  return formatDateTime(value);
 }
 
 export function PondsManagerTab({
@@ -47,7 +45,7 @@ export function PondsManagerTab({
 
   // Form
   const [pondId, setPondId] = useState("");
-  const [status, setStatus] = useState<"active" | "inactive">("active");
+  const [status, setStatus] = useState<PondCreateInput["status"]>("normal");
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -76,7 +74,7 @@ export function PondsManagerTab({
 
   const resetForm = () => {
     setPondId("");
-    setStatus("active");
+    setStatus("normal");
     setEditId(null);
   };
 
@@ -91,7 +89,7 @@ export function PondsManagerTab({
     setMode("edit");
     setEditId(p.pond_id);
     setPondId(p.pond_id);
-    setStatus(p.status);
+    setStatus(p.operational_status ?? p.status);
     setOpen(true);
   };
 
@@ -214,7 +212,7 @@ export function PondsManagerTab({
           <div className="px-4 py-6 text-sm text-slate-500">No hay estanques.</div>
         ) : (
           filtered.map((p) => {
-            const active = p.status === "active";
+            const healthy = p.status === "normal";
             return (
               <div
                 key={p.pond_id}
@@ -232,12 +230,14 @@ export function PondsManagerTab({
                   <span
                     className={[
                       "inline-flex rounded-full px-2 py-1 text-xs",
-                      active
+                      healthy
                         ? "bg-emerald-50 text-emerald-700"
-                        : "bg-slate-100 text-slate-600",
+                        : p.status === "critical"
+                        ? "bg-red-50 text-red-700"
+                        : "bg-amber-50 text-amber-700",
                     ].join(" ")}
                   >
-                    {active ? "Activo" : "Inactivo"}
+                    {p.status}
                   </span>
                 </div>
 
@@ -312,10 +312,12 @@ export function PondsManagerTab({
                 </label>
                 <select
                   value={status}
-                  onChange={(e) => setStatus(e.target.value as "active" | "inactive")}
+                  onChange={(e) => setStatus(e.target.value as PondCreateInput["status"])}
                   className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-4 focus:ring-slate-900/10"
                 >
-                  <option value="active">Activo</option>
+                  <option value="normal">Normal</option>
+                  <option value="warning">Warning</option>
+                  <option value="critical">Critical</option>
                   <option value="inactive">Inactivo</option>
                 </select>
               </div>
@@ -345,3 +347,5 @@ export function PondsManagerTab({
     </div>
   );
 }
+
+

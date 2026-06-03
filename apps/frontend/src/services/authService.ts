@@ -82,7 +82,7 @@ export function saveAuthUser(user: AuthUser, rememberMe: boolean) {
 }
 
 export function getAuthToken(): AuthToken | null {
-  const raw = sessionStorage.getItem(LS_KEY) || localStorage.getItem(LS_KEY);
+  const raw = localStorage.getItem(LS_KEY) || sessionStorage.getItem(LS_KEY);
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as AuthToken;
@@ -98,7 +98,7 @@ export function getAuthToken(): AuthToken | null {
 }
 
 export function getAuthUser(): AuthUser | null {
-  const raw = sessionStorage.getItem(USER_KEY) || localStorage.getItem(USER_KEY);
+  const raw = localStorage.getItem(USER_KEY) || sessionStorage.getItem(USER_KEY);
   if (!raw) return null;
   try {
     return normalizeUser(JSON.parse(raw) as AuthUser);

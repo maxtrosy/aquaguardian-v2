@@ -12,6 +12,7 @@ import {
 import { motion } from "motion/react";
 
 import { getPondHistory } from "../../services/pondService";
+import { dateToMillis, formatChartDate, formatChartTime } from "../../utils/date";
 
 type TimeRange = "24h" | "7d" | "30d";
 
@@ -53,11 +54,10 @@ function limitForRange(r: TimeRange) {
 }
 
 function formatTime(ts: string, range: TimeRange) {
-  const d = new Date(ts);
   if (range === "24h") {
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return formatChartTime(ts);
   }
-  return d.toLocaleDateString([], { month: "2-digit", day: "2-digit" });
+  return formatChartDate(ts);
 }
 
 export const TrendChart = memo(function TrendChart({ pondId }: TrendChartProps) {
@@ -97,7 +97,7 @@ export const TrendChart = memo(function TrendChart({ pondId }: TrendChartProps) 
 
         const safe = Array.isArray(h) ? h : [];
         const sorted = [...safe].sort(
-          (a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+          (a: any, b: any) => dateToMillis(a.timestamp) - dateToMillis(b.timestamp)
         );
 
         const mapped: TrendPoint[] = sorted.map((m: any) => ({

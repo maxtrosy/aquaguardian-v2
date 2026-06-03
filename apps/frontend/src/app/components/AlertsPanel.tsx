@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import { getPondAlerts, type AlertRow } from "../../services/pondService";
+import { formatDateTime } from "../../utils/date";
 
 interface Alert {
   id: string;
@@ -103,7 +104,7 @@ function toUiAlert(row: AlertRow, idx: number, readIds: Set<string>): Alert {
   const icon = typeToIcon(type);
 
   const baseId = `${row.timestamp}-${row.severity}-${row.anomaly_score ?? "na"}-${idx}`;
-  const ts = new Date(row.timestamp).toLocaleString();
+  const ts = formatDateTime(row.timestamp);
 
   return {
     id: baseId,

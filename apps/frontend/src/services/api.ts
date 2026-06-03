@@ -20,6 +20,7 @@ api.interceptors.response.use(
   (error) => {
     if (error?.response?.status === 401) {
       clearAuth();
+      window.dispatchEvent(new Event("aquaguardian:auth-expired"));
     }
     return Promise.reject(error);
   }

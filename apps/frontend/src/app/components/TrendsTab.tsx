@@ -16,6 +16,7 @@ import { Calendar, Download } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { getPondHistory } from "../../services/pondService";
+import { dateToMillis, formatChartDate, formatChartTime } from "../../utils/date";
 
 type TimeRange = "24h" | "7d" | "30d";
 
@@ -76,11 +77,10 @@ function limitForRange(_r: TimeRange) {
 }
 
 function formatTime(ts: string, range: TimeRange) {
-  const d = new Date(ts);
   if (range === "24h") {
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return formatChartTime(ts);
   }
-  return d.toLocaleDateString([], { month: "2-digit", day: "2-digit" });
+  return formatChartDate(ts);
 }
 
 // ✅ Fecha de corte para cada rango
@@ -101,14 +101,14 @@ function filterHistoryByRange(history: HistoryRow[], range: TimeRange) {
   const cut = cutoffDate(range).getTime();
 
   return history.filter((m) => {
-    const t = new Date(m.timestamp).getTime();
+    const t = dateToMillis(m.timestamp);
     return Number.isFinite(t) && t >= cut;
   });
 }
 
 function historyToTrend(history: HistoryRow[], range: TimeRange): TrendRow[] {
   const sorted = [...history].sort(
-    (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+    (a, b) => dateToMillis(a.timestamp) - dateToMillis(b.timestamp)
   );
 
   return sorted.map((m) => ({

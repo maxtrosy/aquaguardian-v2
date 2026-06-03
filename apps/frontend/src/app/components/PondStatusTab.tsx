@@ -3,6 +3,7 @@ import { motion } from "motion/react";
 import { Droplet, Thermometer, Activity, Waves, CheckCircle, TriangleAlert } from "lucide-react";
 
 import { getPondStatus, getPondHistory, type StatusResponse, type HistoryRow } from "../../services/pondService";
+import { formatRelativeTime } from "../../utils/date";
 
 type ParameterStatus = "optimal" | "warning" | "critical";
 
@@ -32,14 +33,7 @@ function getParameterStatus(value: number, optimal: [number, number]) : Paramete
 }
 
 function sinceText(iso: string) {
-  const t = new Date(iso).getTime();
-  const now = Date.now();
-  const diffSec = Math.max(0, Math.floor((now - t) / 1000));
-  if (diffSec < 60) return `Hace ${diffSec}s`;
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `Hace ${diffMin} min`;
-  const diffHr = Math.floor(diffMin / 60);
-  return `Hace ${diffHr} h`;
+  return formatRelativeTime(iso);
 }
 
 const severityBadge = (sev?: string) => {

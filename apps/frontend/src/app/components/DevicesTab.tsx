@@ -9,12 +9,10 @@ import {
   type EdgeDeviceListItem,
   type EdgeDeviceDetail,
 } from "../../services/pondService";
+import { formatDateTime } from "../../utils/date";
 
 function formatDate(ts?: string | null) {
-  if (!ts) return "—";
-  const d = new Date(ts);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleString();
+  return formatDateTime(ts);
 }
 
 function formatAIFromDevice(d?: EdgeDeviceDetail | null) {
@@ -300,3 +298,4 @@ export function DevicesTab() {
     </div>
   );
 }
+
