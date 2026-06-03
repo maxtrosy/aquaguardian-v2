@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from app.core.config import settings
 from app.core.cors import configure_cors
 from app.routes import alerts, auth, debug, devices, measurements, ml, ponds, settings as settings_routes
+from app.services import data_service
 from app.services.demo_store import seed_demo_data
 
 
@@ -48,6 +49,8 @@ def root():
         "name": settings.app_name,
         "version": "2.0.0",
         "status": "running",
+        "storage": data_service.storage_name(),
+        "database_enabled": settings.database_enabled,
     }
 
 
@@ -58,6 +61,8 @@ def health_check():
         "service": "aquaguardian-api",
         "version": "2.0.0",
         "environment": settings.environment,
+        "storage": data_service.storage_name(),
+        "database_enabled": settings.database_enabled,
         "timestamp": datetime.utcnow().isoformat(),
     }
 
@@ -68,6 +73,6 @@ def version():
         "name": settings.app_name,
         "version": "2.0.0",
         "model_version": settings.model_version,
-        "storage": "in-memory",
-        "database_enabled": False,
+        "storage": data_service.storage_name(),
+        "database_enabled": settings.database_enabled,
     }

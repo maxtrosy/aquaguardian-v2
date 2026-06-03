@@ -2,7 +2,12 @@
 
 FastAPI backend for AquaGuardian v2.
 
-The current MVP uses in-memory demo data with per-user scoping. PostgreSQL, SQLAlchemy, Alembic and PyTorch are intentionally not enabled yet.
+The API now has a progressive persistence layer:
+
+- `USE_DATABASE=false` or missing `DATABASE_URL`: use the current in-memory `demo_store`.
+- `USE_DATABASE=true` and `DATABASE_URL` present: use PostgreSQL through SQLAlchemy repositories.
+
+Public routes remain compatible with the frontend.
 
 ## Install
 
@@ -12,9 +17,23 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## Run Locally
+## Environment Variables
+
+```text
+ENVIRONMENT=development
+APP_NAME=AquaGuardian API
+MODEL_VERSION=rules-mvp-v1
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000,https://aquaguardian-v2.vercel.app
+
+USE_DATABASE=false
+# DATABASE_URL=postgresql://user:password@host.neon.tech/aquaguardian?sslmode=require
+```
+
+## Run Without Database
 
 ```bash
+cd apps/api
+set USE_DATABASE=false
 python -m uvicorn app.main:app --reload
 ```
 
@@ -26,25 +45,62 @@ http://localhost:8000/health
 http://localhost:8000/version
 ```
 
-## Environment Variables
+## Run With PostgreSQL
+
+Set:
 
 ```text
-ENVIRONMENT=development
-APP_NAME=AquaGuardian API
-CORS_ORIGINS=http://localhost:5173,http://localhost:3000,https://aquaguardian.vercel.app
-MODEL_VERSION=rules-mvp-v1
+USE_DATABASE=true
+DATABASE_URL=postgresql://user:password@host.neon.tech/aquaguardian?sslmode=require
 ```
 
-## Render Deploy
+Then run:
 
-Create a Render Docker Web Service:
+```bash
+cd apps/api
+alembic upgrade head
+python scripts/seed_demo_data.py
+python -m uvicorn app.main:app --reload
+```
 
-- Root Directory: `apps/api`
-- Dockerfile Path: `./Dockerfile`
-- Health Check Path: `/health`
+## Demo Users
 
-Render provides `PORT`; the Dockerfile already uses it.
+```text
+admin@aquaguardian.com / aquaguardian123
+finca@aquaguardian.com / finca12345
+tecnico@aquaguardian.com / tecnico123
+```
 
-## Notes
+Tokens stay demo-only for this phase:
 
-The backend currently stores data in memory. Data resets when the process restarts.
+```text
+dev-token-dev-admin
+dev-token-user-finca
+dev-token-user-tecnico
+```
+
+## Architecture
+
+- `app/services/demo_store.py`: in-memory demo data and user-scoped fallback.
+- `app/db/session.py`: optional SQLAlchemy engine/session, safe when no `DATABASE_URL` exists.
+- `app/models/`: SQLAlchemy tables.
+- `app/repositories/`: database queries.
+- `app/services/data_service.py`: hybrid layer choosing memory or database.
+- `alembic/`: database migrations.
+- `scripts/seed_demo_data.py`: copies demo users/data into PostgreSQL.
+
+## Validation
+
+```bash
+cd apps/api
+python -c "from app.main import app; print('OK')"
+```
+
+`/health` and `/version` report:
+
+```json
+{
+  "storage": "database | in-memory",
+  "database_enabled": true
+}
+```

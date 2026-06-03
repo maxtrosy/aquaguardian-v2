@@ -1,17 +1,23 @@
 # AquaGuardian Deploy
 
-Recommended branch for deploy preparation:
-
-```bash
-git checkout -b chore/deploy-setup
-```
-
 ## Local Development
 
-Backend:
+Backend without database:
 
 ```bash
 cd apps/api
+set USE_DATABASE=false
+python -m uvicorn app.main:app --reload
+```
+
+Backend with PostgreSQL:
+
+```bash
+cd apps/api
+set USE_DATABASE=true
+set DATABASE_URL=postgresql://user:password@host.neon.tech/aquaguardian?sslmode=require
+alembic upgrade head
+python scripts/seed_demo_data.py
 python -m uvicorn app.main:app --reload
 ```
 
@@ -29,16 +35,46 @@ Local frontend environment:
 VITE_API_URL=http://localhost:8000
 ```
 
-## Production Flow
+## Render Backend
 
-1. Deploy the backend on Render.
-2. Copy the public Render backend URL.
-3. Deploy the frontend on Vercel.
-4. Configure Vercel `VITE_API_URL` with the Render URL.
-5. Configure Render `CORS_ORIGINS` with the Vercel URL.
-6. Verify `/health`.
-7. Test demo login.
-8. Confirm that each user sees separate data.
+Create a Render Docker Web Service:
+
+- Root Directory: `apps/api`
+- Dockerfile Path: `./Dockerfile`
+- Health Check Path: `/health`
+
+Render environment variables:
+
+```text
+ENVIRONMENT=production
+APP_NAME=AquaGuardian API
+MODEL_VERSION=rules-mvp-v1
+CORS_ORIGINS=https://aquaguardian-v2.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000
+USE_DATABASE=true
+DATABASE_URL=postgresql://user:password@host.neon.tech/aquaguardian?sslmode=require
+```
+
+If you want Render to stay in demo memory mode temporarily:
+
+```text
+USE_DATABASE=false
+```
+
+Do not run migrations automatically in Docker yet. Run them manually from an environment that has the same `DATABASE_URL`:
+
+```bash
+cd apps/api
+alembic upgrade head
+python scripts/seed_demo_data.py
+```
+
+## Vercel Frontend
+
+Configure:
+
+```text
+VITE_API_URL=https://aquaguardian-api-cz91.onrender.com
+```
 
 ## Demo Users
 
@@ -78,4 +114,4 @@ npm run build
 
 - Vercel frontend guide: `docs/VERCEL_DEPLOY.md`
 - Render backend guide: `docs/RENDER_DEPLOY.md`
-- Future Neon database notes: `docs/NEON_DATABASE.md`
+- Neon database guide: `docs/NEON_DATABASE.md`
