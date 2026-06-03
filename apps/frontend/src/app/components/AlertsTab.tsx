@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { TriangleAlert, CheckCircle, Clock, X } from "lucide-react";
 
-import { getPondAlerts, resolveAlert, type AlertRow } from "../../services/pondService";
+import { getAlerts, getPonds, resolveAlert, type AlertRow, type PondInfo } from "../../services/pondService";
 import { getAuthUser } from "../../services/authService";
 import { canResolveAlert } from "../../utils/permissions";
 import { dateToMillis, formatDateTime } from "../../utils/date";
@@ -10,6 +10,8 @@ import { dateToMillis, formatDateTime } from "../../utils/date";
 interface Alert {
   id: string;        // local compound ID used as React key
   realId: string;    // real backend alert_id used for API calls
+  pondId: string;
+  pondName: string;
   type: string;
   severity: "critical" | "warning" | "info";
   timestamp: string;
@@ -49,13 +51,18 @@ function buildRecommendation(severity: Alert["severity"]) {
 }
 
 function makeId(row: AlertRow, idx: number) {
-  return `${row.timestamp}-${row.severity}-${row.anomaly_score ?? "na"}-${idx}`;
+  return `${row.pond_id}-${row.timestamp}-${row.severity}-${row.anomaly_score ?? "na"}-${idx}`;
 }
 
-export function AlertsTab({ pondId }: { pondId: string }) {
+// El prop `pondId` (pond global del Header) se mantiene por compatibilidad pero
+// NO se usa como filtro por defecto: la pantalla de Alertas muestra TODAS las
+// alertas accesibles. El filtro por estanque es local y arranca en "Todos".
+export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
   const [filter, setFilter] = useState<Filter>("all");
+  const [pondFilter, setPondFilter] = useState<string>(""); // "" = todos los estanques
   const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
 
+  const [ponds, setPonds] = useState<PondInfo[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -64,24 +71,38 @@ export function AlertsTab({ pondId }: { pondId: string }) {
   const [resolvingIds, setResolvingIds] = useState<Set<string>>(() => new Set());
   const [resolveError, setResolveError] = useState<string | null>(null);
 
+  // Mapa pond_id -> nombre, para mostrar el estanque en cada alerta.
+  const pondNames = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of ponds) map.set(p.pond_id, p.name || p.pond_id);
+    return map;
+  }, [ponds]);
+
+  // Cargar estanques accesibles (para el selector y los nombres).
+  useEffect(() => {
+    let alive = true;
+    getPonds()
+      .then((rows) => {
+        if (alive) setPonds(rows);
+      })
+      .catch(() => {
+        /* el selector simplemente queda con "Todos" */
+      });
+    return () => {
+      alive = false;
+    };
+  }, [refreshKey]);
+
   useEffect(() => {
     let alive = true;
 
     async function load() {
-      if (!pondId) {
-        setAlerts([]);
-        setSelectedAlert(null);
-        setErrMsg(null);
-        setLoading(false);
-        return;
-      }
-
       try {
         setLoading(true);
         setErrMsg(null);
 
-        // ✅ backend: GET /alerts/{pondId}?limit=...
-        const rows = await getPondAlerts(pondId, 200);
+        // ✅ backend: GET /alerts (todas las accesibles) o /alerts?pond_id=...
+        const rows = await getAlerts({ pondId: pondFilter || undefined, limit: 200 });
         if (!alive) return;
 
         const safe = Array.isArray(rows) ? rows : [];
@@ -99,6 +120,8 @@ export function AlertsTab({ pondId }: { pondId: string }) {
           return {
             id,
             realId: row.id ?? id,
+            pondId: row.pond_id,
+            pondName: pondNames.get(row.pond_id) || row.pond_id,
             type: buildType(row.severity),
             severity,
             timestamp: formatDateTime(row.timestamp),
@@ -109,14 +132,19 @@ export function AlertsTab({ pondId }: { pondId: string }) {
         });
 
         setAlerts(mapped);
-
-        // si la seleccionada ya no existe, limpiarla
         setSelectedAlert((prev) => (prev && mapped.some((a) => a.id === prev.id) ? prev : null));
       } catch (e: any) {
         if (!alive) return;
+        const status = e?.response?.status;
         setAlerts([]);
         setSelectedAlert(null);
-        setErrMsg(e?.response?.data?.detail || e?.message || "Error consultando alertas");
+        if (status === 401) {
+          setErrMsg("Tu sesión expiró. Inicia sesión nuevamente.");
+        } else if (status === 403) {
+          setErrMsg("No tienes permisos para ver estas alertas.");
+        } else {
+          setErrMsg(e?.response?.data?.detail || e?.message || "Error consultando alertas");
+        }
       } finally {
         if (!alive) return;
         setLoading(false);
@@ -124,13 +152,13 @@ export function AlertsTab({ pondId }: { pondId: string }) {
     }
 
     load();
-    const t = pondId ? setInterval(load, 5000) : null;
+    const t = setInterval(load, 5000);
 
     return () => {
       alive = false;
-      if (t) clearInterval(t);
+      clearInterval(t);
     };
-  }, [pondId, refreshKey]);
+  }, [pondFilter, refreshKey, pondNames]);
 
   const severityColors = {
     critical: {
@@ -201,7 +229,7 @@ export function AlertsTab({ pondId }: { pondId: string }) {
       {/* Alerts Table */}
       <div className="lg:col-span-2 space-y-4">
         {/* Filters */}
-        <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-200 flex gap-2">
+        <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-200 flex flex-wrap gap-2 items-center">
           <button
             onClick={() => setFilter("all")}
             className={`px-4 py-2 rounded-lg text-sm transition-all ${
@@ -227,8 +255,23 @@ export function AlertsTab({ pondId }: { pondId: string }) {
             Resueltas ({counts.resolved})
           </button>
 
-          <div className="ml-auto text-xs text-gray-500 flex items-center">
-            {loading ? "Cargando…" : pondId ? `Estanque: ${pondId}` : "Selecciona un estanque"}
+          {/* Filtro por estanque — por defecto "Todos los estanques" */}
+          <select
+            aria-label="Filtrar por estanque"
+            value={pondFilter}
+            onChange={(e) => setPondFilter(e.target.value)}
+            className="ml-auto px-3 py-2 rounded-lg text-sm bg-gray-100 text-gray-700 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#3FA9F5]/30"
+          >
+            <option value="">Todos los estanques</option>
+            {ponds.map((p) => (
+              <option key={p.pond_id} value={p.pond_id}>
+                {p.name || p.pond_id}
+              </option>
+            ))}
+          </select>
+
+          <div className="text-xs text-gray-500 flex items-center">
+            {loading ? "Cargando…" : pondFilter ? `Estanque: ${pondFilter}` : "Todos los estanques"}
           </div>
         </div>
 
@@ -247,12 +290,7 @@ export function AlertsTab({ pondId }: { pondId: string }) {
 
         {/* Alerts List */}
         <div className="space-y-3">
-          {!pondId ? (
-            <div className="bg-white rounded-xl p-12 shadow-sm border border-gray-200 text-center">
-              <TriangleAlert className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-500">Selecciona un estanque para ver alertas</p>
-            </div>
-          ) : filteredAlerts.length === 0 ? (
+          {filteredAlerts.length === 0 ? (
             <div className="bg-white rounded-xl p-12 shadow-sm border border-gray-200 text-center">
               <TriangleAlert className="w-12 h-12 text-gray-300 mx-auto mb-4" />
               <p className="text-gray-500">{loading ? "Cargando alertas…" : "No hay alertas para este filtro"}</p>
@@ -282,10 +320,13 @@ export function AlertsTab({ pondId }: { pondId: string }) {
                       </div>
 
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
                           <h4 className="text-gray-900">{alert.type}</h4>
                           <span className={`px-2 py-0.5 rounded text-xs text-white ${colors.badge} uppercase`}>
                             {alert.severity}
+                          </span>
+                          <span className="px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-600 border border-gray-200">
+                            {alert.pondName}
                           </span>
                         </div>
 
@@ -354,6 +395,11 @@ export function AlertsTab({ pondId }: { pondId: string }) {
               </div>
 
               <div>
+                <p className="text-xs text-gray-500 uppercase mb-1">Estanque</p>
+                <p className="text-gray-900">{selectedAlert.pondName}</p>
+              </div>
+
+              <div>
                 <p className="text-xs text-gray-500 uppercase mb-1">Severidad</p>
                 <span
                   className={`px-3 py-1 rounded text-sm text-white ${
@@ -386,9 +432,9 @@ export function AlertsTab({ pondId }: { pondId: string }) {
                 <p className="text-sm text-gray-700 leading-relaxed">{selectedAlert.recommendation}</p>
               </div>
 
-              {selectedAlert.status === "pending" && (
+              {selectedAlert.status === "pending" && canResolveAlert(currentUser) && (
                 <button
-                  onClick={() => handleResolve(selectedAlert.id)}
+                  onClick={() => void handleResolve(selectedAlert)}
                   className="w-full px-4 py-3 bg-[#2ECC71] text-white rounded-lg hover:bg-[#27AE60] transition-colors flex items-center justify-center gap-2"
                 >
                   <CheckCircle className="w-5 h-5" />

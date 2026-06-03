@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -96,7 +97,8 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     request_id = getattr(request.state, "request_id", None)
-    body = {"detail": exc.errors()}
+    # jsonable_encoder makes validator-raised ValueErrors (in ctx) serializable.
+    body = {"detail": jsonable_encoder(exc.errors())}
     if request_id:
         body["request_id"] = request_id
     return JSONResponse(status_code=422, content=body)

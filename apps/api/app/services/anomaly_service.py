@@ -12,7 +12,7 @@ Public API:
 """
 
 import logging
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from app.core.config import settings
 
@@ -23,6 +23,27 @@ logger = logging.getLogger("app.services.anomaly_service")
 RULES_THRESHOLD = 0.4
 RULES_ENGINE    = "rules-fallback"
 RULES_VERSION   = "rules-mvp-v1"
+
+# Hardcoded fallback thresholds — used when no effective settings are provided.
+DEFAULT_RULE_THRESHOLDS = {
+    "ph_min": 6.5,
+    "ph_max": 8.5,
+    "temperature_min": 20.0,
+    "temperature_max": 32.0,
+    "oxygen_min": 4.0,
+    "turbidity_max": 50.0,
+    "ammonia_max": 0.5,
+    "nitrite_max": 0.5,
+}
+
+
+def _threshold(thresholds: Dict[str, Any], key: str) -> float:
+    """Read an effective threshold, falling back to the hardcoded default."""
+    if thresholds:
+        value = thresholds.get(key)
+        if value is not None:
+            return float(value)
+    return float(DEFAULT_RULE_THRESHOLDS[key])
 
 
 # ── PyTorch engine (lazy singleton) ───────────────────────────────────────────
@@ -77,41 +98,41 @@ def _oxygen_value(data: Dict[str, Any]) -> float:
     return 0.0
 
 
-def _analyze_with_rules(data: Dict[str, Any]) -> Dict[str, Any]:
+def _analyze_with_rules(data: Dict[str, Any], thresholds: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     messages: List[str] = []
     recommendations: List[str] = []
     score = 0.0
     oxygen = _oxygen_value(data)
 
-    if data["ph"] < 6.5:
+    if data["ph"] < _threshold(thresholds, "ph_min"):
         messages.append("pH bajo")
         recommendations.append("Verificar acidez del agua y corregir gradualmente.")
         score += 0.30
-    if data["ph"] > 8.5:
+    if data["ph"] > _threshold(thresholds, "ph_max"):
         messages.append("pH alto")
         recommendations.append("Revisar alcalinidad y evitar cambios bruscos de agua.")
         score += 0.30
-    if oxygen < 4.0:
+    if oxygen < _threshold(thresholds, "oxygen_min"):
         messages.append("Oxigeno disuelto bajo")
         recommendations.append("Activar aireadores y reducir alimentacion temporalmente.")
         score += 0.35
-    if data["temperature"] > 32.0:
+    if data["temperature"] > _threshold(thresholds, "temperature_max"):
         messages.append("Temperatura alta")
         recommendations.append("Aumentar monitoreo y revisar exposicion solar.")
         score += 0.20
-    if data["temperature"] < 20.0:
+    if data["temperature"] < _threshold(thresholds, "temperature_min"):
         messages.append("Temperatura baja")
         recommendations.append("Verificar condiciones ambientales y actividad de los peces.")
         score += 0.10
-    if data["turbidity"] > 50.0:
+    if data["turbidity"] > _threshold(thresholds, "turbidity_max"):
         messages.append("Turbidez alta")
         recommendations.append("Revisar solidos suspendidos, filtros y recambio parcial de agua.")
         score += 0.25
-    if data.get("ammonia", 0.0) > 0.5:
+    if data.get("ammonia", 0.0) > _threshold(thresholds, "ammonia_max"):
         messages.append("Amonio elevado")
         recommendations.append("Suspender alimentacion y revisar filtracion biologica.")
         score += 0.25
-    if data.get("nitrite", 0.0) > 0.5:
+    if data.get("nitrite", 0.0) > _threshold(thresholds, "nitrite_max"):
         messages.append("Nitritos elevados")
         recommendations.append("Revisar ciclo biologico y calidad del biofiltro.")
         score += 0.25
@@ -153,11 +174,13 @@ def _analyze_with_rules(data: Dict[str, Any]) -> Dict[str, Any]:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def analyze_measurement(data: Dict[str, Any]) -> Dict[str, Any]:
+def analyze_measurement(data: Dict[str, Any], thresholds: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """
     Analyze a measurement dict and return anomaly result.
 
     Tries PyTorch engine first (if enabled), falls back to rules on any failure.
+    When ``thresholds`` is provided (effective per-pond/global settings) the rules
+    engine uses them; otherwise it falls back to the hardcoded defaults.
     Always returns a dict with keys:
       score, anomaly_score, threshold, is_anomaly, severity, status,
       messages, recommendations, model_version, engine
@@ -174,7 +197,7 @@ def analyze_measurement(data: Dict[str, Any]) -> Dict[str, Any]:
                 "PyTorch engine predict() failed: %s – falling back to rules", exc
             )
 
-    return _analyze_with_rules(data)
+    return _analyze_with_rules(data, thresholds)
 
 
 def get_engine_status() -> Dict[str, Any]:

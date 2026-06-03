@@ -128,17 +128,41 @@ def create_measurement(user_id: str, payload: MeasurementCreate, db: Optional[Se
         "nitrite": payload.nitrite or 0.0,
         "ammonia": payload.ammonia or 0.0,
     }
-    analysis = analyze_measurement(data)
+    thresholds = settings_repository.effective_thresholds(db, user_id, payload.pond_id)
+    analysis = analyze_measurement(data, thresholds)
     measurement = measurements_repository.create_measurement(db, user_id, payload.pond_id, payload, analysis)
     ponds_repository.update_pond_status(db, user_id, payload.pond_id, analysis["status"], datetime.utcnow())
     alert = alerts_repository.create_alert(db, user_id, payload.pond_id, analysis) if analysis["is_anomaly"] else None
     return {"measurement": measurement, "analysis": analysis, "alert": alert}
 
 
-def list_alerts(user_id: str, limit: Optional[int] = None, db: Optional[Session] = None):
+def list_alerts(
+    user_id: str,
+    limit: Optional[int] = None,
+    db: Optional[Session] = None,
+    pond_id: Optional[str] = None,
+    severity: Optional[str] = None,
+    resolved: Optional[bool] = None,
+):
     if use_database(db):
-        return alerts_repository.list_alerts_by_user(db, user_id, limit=limit)
-    return memory_list_alerts(user_id, limit=limit)
+        if pond_id:
+            rows = alerts_repository.list_alerts_by_pond(db, user_id, pond_id, limit=None)
+        else:
+            rows = alerts_repository.list_alerts_by_user(db, user_id, limit=None)
+    else:
+        if pond_id:
+            rows = memory_list_alerts_by_pond(user_id, pond_id, limit=None)
+        else:
+            rows = memory_list_alerts(user_id, limit=None)
+
+    if severity:
+        wanted = severity.strip().lower()
+        rows = [a for a in rows if str(a.get("severity", "")).lower() == wanted]
+    if resolved is not None:
+        rows = [a for a in rows if bool(a.get("resolved", False)) == resolved]
+    if limit:
+        rows = rows[:limit]
+    return rows
 
 
 def list_alerts_by_pond(user_id: str, pond_id: str, limit: Optional[int] = None, db: Optional[Session] = None, is_admin: bool = False):
@@ -199,6 +223,63 @@ def get_settings(user_id: str, pond_id: str, db: Optional[Session] = None, is_ad
     if pond_id not in store["settings"]:
         store["settings"][pond_id] = demo_store.default_settings(pond_id)
     return store["settings"][pond_id]
+
+
+def _payload_to_values(payload: SettingsPayload) -> Dict[str, Any]:
+    """Flatten a SettingsPayload (flat keys + nested thresholds) into stored values."""
+    data = payload.model_dump(exclude_unset=True) if hasattr(payload, "model_dump") else payload.dict(exclude_unset=True)
+    thresholds = data.pop("thresholds", None)
+    values: Dict[str, Any] = {}
+    if thresholds:
+        mapping = {
+            "phMin": "ph_min", "phMax": "ph_max",
+            "tempMin": "temperature_min", "tempMax": "temperature_max",
+            "turbidityMax": "turbidity_max", "oxygenMin": "oxygen_min",
+        }
+        for src, dst in mapping.items():
+            if thresholds.get(src) is not None:
+                values[dst] = thresholds[src]
+    for key, value in data.items():
+        if value is not None:
+            values[key] = value
+    return values
+
+
+def get_global_settings(user_id: str, db: Optional[Session] = None):
+    if use_database(db):
+        return settings_repository.get_global_settings(db, user_id)
+    return demo_store.get_global_settings(user_id)
+
+
+def update_global_settings(user_id: str, payload: SettingsPayload, db: Optional[Session] = None):
+    if use_database(db):
+        return settings_repository.update_global_settings(db, user_id, payload)
+    return demo_store.set_global_settings(user_id, _payload_to_values(payload))
+
+
+def get_effective_settings(user_id: str, pond_id: str, db: Optional[Session] = None, is_admin: bool = False):
+    if use_database(db):
+        effective = settings_repository.get_effective_settings(db, user_id, pond_id, is_admin=is_admin)
+        return {
+            "scope": "pond",
+            "pond_id": pond_id,
+            "global": settings_repository.get_global_settings(db, user_id),
+            "override": settings_repository.get_settings(db, user_id, pond_id, is_admin=is_admin),
+            "effective": effective,
+        }
+    return {
+        "scope": "pond",
+        "pond_id": pond_id,
+        "global": demo_store.get_global_settings(user_id),
+        "override": demo_store.get_pond_override(user_id, pond_id),
+        "effective": demo_store.effective_settings(user_id, pond_id),
+    }
+
+
+def update_pond_override(user_id: str, pond_id: str, payload: SettingsPayload, db: Optional[Session] = None, is_admin: bool = False):
+    if use_database(db):
+        return settings_repository.update_settings(db, user_id, pond_id, payload, is_admin=is_admin)
+    return demo_store.set_pond_override(user_id, pond_id, _payload_to_values(payload))
 
 
 def update_settings(user_id: str, pond_id: str, payload: SettingsPayload, db: Optional[Session] = None, is_admin: bool = False):

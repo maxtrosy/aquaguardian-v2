@@ -179,7 +179,8 @@ def create_measurement(user_id: str, payload: MeasurementCreate) -> Dict[str, An
         "nitrite": payload.nitrite or 0.0,
         "ammonia": payload.ammonia or 0.0,
     }
-    analysis = analyze_measurement(data)
+    thresholds = demo_store.effective_thresholds(user_id, payload.pond_id)
+    analysis = analyze_measurement(data, thresholds)
     count = len(store["measurements"].get(payload.pond_id, [])) + 1
     measurement = {
         "id": "{0}-{1}".format(payload.pond_id, count),

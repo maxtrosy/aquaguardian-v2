@@ -11,9 +11,14 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import {
-  getPondSettings,
-  savePondSettings,
+  getPonds,
+  getGlobalSettings,
+  updateGlobalSettings,
+  getEffectivePondSettings,
+  updatePondOverride,
+  type PondInfo,
   type SettingsPayload,
+  type SettingsResponse,
   type ThresholdsConfig,
   type AIConfig,
   type NotificationConfig,
@@ -22,46 +27,45 @@ import {
 // ✅ Defaults (si el backend no tiene settings aún)
 const DEFAULT_THRESHOLDS: ThresholdsConfig = {
   phMin: 6.5,
-  phMax: 7.5,
-  tempMin: 24,
-  tempMax: 26,
-  turbidityMax: 35,
-  oxygenMin: 4.5,
+  phMax: 8.5,
+  tempMin: 20,
+  tempMax: 32,
+  turbidityMax: 50,
+  oxygenMin: 4,
 };
 
-const DEFAULT_AI: AIConfig = { inferenceFrequency: 5 };
+const DEFAULT_AI: AIConfig = { inferenceFrequency: 15 };
 
 const DEFAULT_NOTIFICATIONS: NotificationConfig = {
   autoAlerts: true,
-  emailNotifications: true,
+  emailNotifications: false,
 };
+
+const GLOBAL_SCOPE = ""; // "" = configuración general/global
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
 }
 
-function safePondId(v: unknown): string {
-  return typeof v === "string" ? v.trim() : "";
-}
-
 /**
- * ✅ IMPORTANTE:
- * Este componente DEBE recibir el pond seleccionado desde el Header (estado en App.tsx).
- * Ejemplo:
- *   <SettingsTab selectedPond={selectedPond} />
+ * Configuración híbrida:
+ *  - Scope "general": edita los defaults globales (GET/PUT /settings).
+ *  - Scope por pond: edita el override del pond (GET/PUT /settings/ponds/{id}),
+ *    mostrando la configuración efectiva (global + override).
+ *
+ * El prop `selectedPond` (del Header) solo se usa como scope inicial sugerido.
  */
 type SettingsTabProps = {
-  selectedPond: string;
+  selectedPond?: string;
 };
 
 export function SettingsTab({ selectedPond }: SettingsTabProps) {
-  const pondId = useMemo(() => safePondId(selectedPond), [selectedPond]);
+  const [ponds, setPonds] = useState<PondInfo[]>([]);
+  const [scope, setScope] = useState<string>(selectedPond?.trim() || GLOBAL_SCOPE);
 
-  const [thresholds, setThresholds] =
-    useState<ThresholdsConfig>(DEFAULT_THRESHOLDS);
+  const [thresholds, setThresholds] = useState<ThresholdsConfig>(DEFAULT_THRESHOLDS);
   const [aiConfig, setAiConfig] = useState<AIConfig>(DEFAULT_AI);
-  const [notifications, setNotifications] =
-    useState<NotificationConfig>(DEFAULT_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState<NotificationConfig>(DEFAULT_NOTIFICATIONS);
 
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -72,88 +76,74 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
     | null
   >(null);
 
+  const scopeLabel = useMemo(
+    () => (scope === GLOBAL_SCOPE ? "Configuración general" : `Configuración de pond: ${scope}`),
+    [scope]
+  );
+
   const showToast = (t: NonNullable<typeof toast>) => {
     setToast(t);
     window.setTimeout(() => setToast(null), 2500);
   };
 
-  // ✅ Cargar settings desde backend (GET /settings/{pond_id})
+  // Aplica una respuesta del backend (global o effective) al estado del formulario.
+  const applySettings = (s: SettingsResponse) => {
+    setThresholds({
+      phMin: clamp(Number(s.thresholds?.phMin ?? DEFAULT_THRESHOLDS.phMin), 5, 7),
+      phMax: clamp(Number(s.thresholds?.phMax ?? DEFAULT_THRESHOLDS.phMax), 7, 9),
+      tempMin: clamp(Number(s.thresholds?.tempMin ?? DEFAULT_THRESHOLDS.tempMin), 18, 25),
+      tempMax: clamp(Number(s.thresholds?.tempMax ?? DEFAULT_THRESHOLDS.tempMax), 25, 32),
+      turbidityMax: clamp(Number(s.thresholds?.turbidityMax ?? DEFAULT_THRESHOLDS.turbidityMax), 10, 100),
+      oxygenMin: clamp(Number(s.thresholds?.oxygenMin ?? DEFAULT_THRESHOLDS.oxygenMin), 2, 8),
+    });
+    setAiConfig({
+      inferenceFrequency: clamp(Number(s.aiConfig?.inferenceFrequency ?? DEFAULT_AI.inferenceFrequency), 1, 30),
+    });
+    setNotifications({
+      autoAlerts: Boolean(s.notifications?.autoAlerts ?? DEFAULT_NOTIFICATIONS.autoAlerts),
+      emailNotifications: Boolean(s.notifications?.emailNotifications ?? DEFAULT_NOTIFICATIONS.emailNotifications),
+    });
+  };
+
+  // Cargar estanques accesibles (para el selector de scope).
+  useEffect(() => {
+    let alive = true;
+    getPonds()
+      .then((rows) => {
+        if (alive) setPonds(rows);
+      })
+      .catch(() => {
+        /* el selector queda solo con "General" */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Cargar settings según el scope (general o pond).
   useEffect(() => {
     let alive = true;
 
     async function load() {
-      if (!pondId) {
-        setIsLoading(false);
-        return;
-      }
-
       setIsLoading(true);
-
       try {
-        const s = await getPondSettings(pondId);
-        if (!alive) return;
-
-        setThresholds({
-          phMin: clamp(
-            Number(s.thresholds?.phMin ?? DEFAULT_THRESHOLDS.phMin),
-            5,
-            7
-          ),
-          phMax: clamp(
-            Number(s.thresholds?.phMax ?? DEFAULT_THRESHOLDS.phMax),
-            7,
-            9
-          ),
-          tempMin: clamp(
-            Number(s.thresholds?.tempMin ?? DEFAULT_THRESHOLDS.tempMin),
-            18,
-            25
-          ),
-          tempMax: clamp(
-            Number(s.thresholds?.tempMax ?? DEFAULT_THRESHOLDS.tempMax),
-            25,
-            32
-          ),
-          turbidityMax: clamp(
-            Number(s.thresholds?.turbidityMax ?? DEFAULT_THRESHOLDS.turbidityMax),
-            10,
-            100
-          ),
-          oxygenMin: clamp(
-            Number(s.thresholds?.oxygenMin ?? DEFAULT_THRESHOLDS.oxygenMin),
-            2,
-            8
-          ),
-        });
-
-        setAiConfig({
-          inferenceFrequency: clamp(
-            Number(s.aiConfig?.inferenceFrequency ?? DEFAULT_AI.inferenceFrequency),
-            1,
-            30
-          ),
-        });
-
-        setNotifications({
-          autoAlerts: Boolean(
-            s.notifications?.autoAlerts ?? DEFAULT_NOTIFICATIONS.autoAlerts
-          ),
-          emailNotifications: Boolean(
-            s.notifications?.emailNotifications ??
-              DEFAULT_NOTIFICATIONS.emailNotifications
-          ),
-        });
+        if (scope === GLOBAL_SCOPE) {
+          const s = await getGlobalSettings();
+          if (!alive) return;
+          applySettings(s);
+        } else {
+          const res = await getEffectivePondSettings(scope);
+          if (!alive) return;
+          applySettings(res.effective);
+        }
       } catch {
         if (!alive) return;
-
-        // Si el endpoint falla o el pond no existe, no rompas la UI:
         setThresholds(DEFAULT_THRESHOLDS);
         setAiConfig(DEFAULT_AI);
         setNotifications(DEFAULT_NOTIFICATIONS);
-
         showToast({
           type: "error",
-          text: `No pude cargar la configuración de "${pondId}" (usando valores por defecto).`,
+          text: `No pude cargar la configuración (${scopeLabel.toLowerCase()}). Usando valores por defecto.`,
         });
       } finally {
         if (alive) setIsLoading(false);
@@ -164,48 +154,37 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
     return () => {
       alive = false;
     };
-  }, [pondId]);
+  }, [scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ✅ Guardar settings en backend (PUT /settings/{pond_id})
   const handleSave = async () => {
-    if (!pondId) {
-      showToast({
-        type: "error",
-        text: "Selecciona un estanque en el Header para guardar configuración.",
-      });
-      return;
-    }
-
     const payload: SettingsPayload = { thresholds, aiConfig, notifications };
 
     setIsSaving(true);
     try {
-      await savePondSettings(pondId, payload);
+      if (scope === GLOBAL_SCOPE) {
+        await updateGlobalSettings(payload);
+      } else {
+        await updatePondOverride(scope, payload);
+      }
       showToast({ type: "success", text: "Configuración guardada correctamente." });
-    } catch {
-      showToast({ type: "error", text: "Error guardando la configuración." });
+    } catch (e: any) {
+      const detail = e?.response?.data?.detail;
+      showToast({
+        type: "error",
+        text: typeof detail === "string" ? detail : "Error guardando la configuración.",
+      });
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleExport = () => {
-    if (!pondId) {
-      showToast({
-        type: "error",
-        text: "Selecciona un estanque en el Header para exportar configuración.",
-      });
-      return;
-    }
-
-    const config = { thresholds, aiConfig, notifications };
-    const blob = new Blob([JSON.stringify(config, null, 2)], {
-      type: "application/json",
-    });
+    const config = { scope: scope || "global", thresholds, aiConfig, notifications };
+    const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `aquaguardian-config-${pondId}.json`;
+    a.download = `aquaguardian-config-${scope || "global"}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -219,21 +198,27 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
     }
   };
 
-  // ✅ Si NO hay pond seleccionado, muestra un panel informativo (no rompe nada)
-  if (!pondId) {
-    return (
-      <div className="max-w-4xl">
-        <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-200">
-          <p className="text-sm text-gray-700">
-            Selecciona un estanque en el <b>Header</b> para ver y editar la configuración.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-4xl space-y-6">
+      {/* Scope selector */}
+      <div className="bg-white rounded-xl p-4 shadow-lg border border-gray-200 flex flex-wrap items-center gap-3">
+        <label className="text-sm text-gray-700">Ámbito de configuración:</label>
+        <select
+          aria-label="Ámbito de configuración"
+          value={scope}
+          onChange={(e) => setScope(e.target.value)}
+          className="px-3 py-2 rounded-lg text-sm bg-gray-100 text-gray-700 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#3FA9F5]/30"
+        >
+          <option value={GLOBAL_SCOPE}>Configuración general</option>
+          {ponds.map((p) => (
+            <option key={p.pond_id} value={p.pond_id}>
+              {p.name || p.pond_id}
+            </option>
+          ))}
+        </select>
+        <span className="ml-auto text-xs text-gray-500">{scopeLabel}</span>
+      </div>
+
       {/* Toast */}
       {toast && (
         <div
@@ -258,7 +243,7 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
           <div className="flex items-center gap-3">
             <div className="w-5 h-5 border-2 border-gray-300 border-t-gray-700 rounded-full animate-spin" />
             <p className="text-sm text-gray-600">
-              Cargando configuración para pond: <b>{pondId}</b>…
+              Cargando configuración (<b>{scopeLabel}</b>)…
             </p>
           </div>
         </div>
@@ -272,8 +257,7 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
       >
         <h3 className="text-lg text-gray-900 mb-6 flex items-center gap-2">
           <div className="w-1 h-6 bg-[#3FA9F5] rounded-full" />
-          Umbrales de Alerta{" "}
-          <span className="text-xs text-gray-500">(pond: {pondId})</span>
+          Umbrales de Alerta <span className="text-xs text-gray-500">({scopeLabel})</span>
         </h3>
 
         <div className="space-y-6">
@@ -312,6 +296,7 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
                   max="9"
                   step="0.1"
                   value={thresholds.phMax}
+                  data-testid="ph-max"
                   onChange={(e) =>
                     setThresholds({ ...thresholds, phMax: parseFloat(e.target.value) })
                   }
@@ -319,7 +304,7 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
                 />
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-gray-500">7.0</span>
-                  <span className="text-sm text-gray-900 font-semibold">
+                  <span className="text-sm text-gray-900 font-semibold" data-testid="ph-max-value">
                     {thresholds.phMax.toFixed(1)}
                   </span>
                   <span className="text-xs text-gray-500">9.0</span>
@@ -487,7 +472,7 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
               </div>
             </div>
             <p className="text-xs text-gray-500 mt-2">
-              Define con qué frecuencia el modelo LSTM realizará predicciones de riesgo.
+              Define con qué frecuencia el modelo realizará predicciones de riesgo.
               Valores más bajos consumen más recursos computacionales.
             </p>
           </div>
@@ -563,6 +548,7 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
         <button
           onClick={handleSave}
           disabled={isSaving}
+          data-testid="save-settings"
           className="flex-1 px-6 py-3 bg-[#3FA9F5] text-white rounded-lg hover:bg-[#3FA9F5]/90 transition-all shadow-lg hover:shadow-xl disabled:opacity-50 flex items-center justify-center gap-2"
         >
           {isSaving ? (

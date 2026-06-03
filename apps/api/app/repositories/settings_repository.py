@@ -5,6 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.models.settings import PondSettings
 
+# Phase 13: reserved pond_id used to persist per-user global default settings.
+GLOBAL_POND_ID = "__global__"
+
 
 def settings_to_dict(row: PondSettings) -> Dict[str, Any]:
     updated_at = row.updated_at.isoformat() if row.updated_at else None
@@ -80,3 +83,42 @@ def update_settings(db: Session, user_id: str, pond_id: str, payload: Any, is_ad
     db.commit()
     db.refresh(row)
     return settings_to_dict(row)
+
+
+# ── Phase 13: hybrid settings (global defaults + per-pond overrides) ─────────
+
+THRESHOLD_KEYS = [
+    "ph_min", "ph_max", "temperature_min", "temperature_max",
+    "oxygen_min", "turbidity_max", "ammonia_max", "nitrite_max",
+]
+
+
+def get_global_settings(db: Session, user_id: str) -> Dict[str, Any]:
+    """Per-user global default settings, stored under a reserved pond_id."""
+    return ensure_settings(db, user_id, GLOBAL_POND_ID, is_admin=False)
+
+
+def update_global_settings(db: Session, user_id: str, payload: Any) -> Dict[str, Any]:
+    return update_settings(db, user_id, GLOBAL_POND_ID, payload, is_admin=False)
+
+
+def has_pond_override(db: Session, user_id: str, pond_id: str, is_admin: bool = False) -> bool:
+    return get_settings(db, user_id, pond_id, is_admin=is_admin) is not None
+
+
+def get_effective_settings(db: Session, user_id: str, pond_id: str, is_admin: bool = False) -> Dict[str, Any]:
+    """Resolve effective settings: pond override → global defaults."""
+    override = get_settings(db, user_id, pond_id, is_admin=is_admin)
+    if override is not None:
+        result = dict(override)
+        result["pond_id"] = pond_id
+        return result
+    global_settings = get_global_settings(db, user_id)
+    result = dict(global_settings)
+    result["pond_id"] = pond_id
+    return result
+
+
+def effective_thresholds(db: Session, user_id: str, pond_id: str, is_admin: bool = False) -> Dict[str, Any]:
+    eff = get_effective_settings(db, user_id, pond_id, is_admin=is_admin)
+    return {key: eff.get(key) for key in THRESHOLD_KEYS}

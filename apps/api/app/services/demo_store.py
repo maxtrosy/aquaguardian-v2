@@ -89,8 +89,80 @@ def get_user_store(user_id: str) -> Dict[str, Any]:
             "devices": [],
             "device_history": {},
             "settings": {},
+            # Phase 13 hybrid settings: global defaults + explicit per-pond overrides.
+            "global_settings": None,
+            "pond_overrides": {},
         },
     )
+
+
+# ── Phase 13: hybrid settings (global + per-pond overrides) ──────────────────
+
+GLOBAL_POND_ID = "__global__"
+
+THRESHOLD_KEYS = [
+    "ph_min", "ph_max", "temperature_min", "temperature_max",
+    "oxygen_min", "turbidity_max", "ammonia_max", "nitrite_max",
+]
+
+
+def _merge_settings(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+    """Field-level merge: override values win when present (not None)."""
+    merged = dict(base)
+    for key in THRESHOLD_KEYS:
+        if override.get(key) is not None:
+            merged[key] = override[key]
+    for key in ("aiConfig", "notifications"):
+        if override.get(key) is not None:
+            merged[key] = override[key]
+    return merged
+
+
+def get_global_settings(user_id: str) -> Dict[str, Any]:
+    store = get_user_store(user_id)
+    if store.get("global_settings") is None:
+        values = dict(DEFAULT_SETTINGS)
+        values["updated_at"] = utc_now()
+        store["global_settings"] = settings_response(GLOBAL_POND_ID, values)
+    return store["global_settings"]
+
+
+def set_global_settings(user_id: str, values: Dict[str, Any]) -> Dict[str, Any]:
+    store = get_user_store(user_id)
+    current = dict(get_global_settings(user_id))
+    merged = _merge_settings(current, values)
+    merged["updated_at"] = utc_now()
+    store["global_settings"] = settings_response(GLOBAL_POND_ID, merged)
+    return store["global_settings"]
+
+
+def get_pond_override(user_id: str, pond_id: str) -> Optional[Dict[str, Any]]:
+    return get_user_store(user_id)["pond_overrides"].get(pond_id)
+
+
+def set_pond_override(user_id: str, pond_id: str, values: Dict[str, Any]) -> Dict[str, Any]:
+    store = get_user_store(user_id)
+    # Start from the current effective settings so partial updates keep other fields.
+    base = effective_settings(user_id, pond_id)
+    merged = _merge_settings(base, values)
+    merged["updated_at"] = utc_now()
+    store["pond_overrides"][pond_id] = settings_response(pond_id, merged)
+    return store["pond_overrides"][pond_id]
+
+
+def effective_settings(user_id: str, pond_id: str) -> Dict[str, Any]:
+    """Resolve effective settings: pond override → global → hardcoded defaults."""
+    override = get_pond_override(user_id, pond_id)
+    if override is not None:
+        return settings_response(pond_id, dict(override))
+    global_settings = get_global_settings(user_id)
+    return settings_response(pond_id, dict(global_settings))
+
+
+def effective_thresholds(user_id: str, pond_id: str) -> Dict[str, Any]:
+    """Flat dict of the 8 numeric thresholds the rules engine consumes."""
+    eff = effective_settings(user_id, pond_id)
+    return {key: eff.get(key) for key in THRESHOLD_KEYS}
 
 
 def settings_response(pond_id: str, values: Dict[str, Any]) -> Dict[str, Any]:

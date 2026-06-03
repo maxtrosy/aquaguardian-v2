@@ -241,9 +241,25 @@ export async function createData(payload: MeasurementCreateInput): Promise<Measu
   return data;
 }
 
-export async function getAlerts(limit = 200): Promise<AlertRow[]> {
-  const safeLimit = Math.max(1, Math.min(limit, 500));
-  const { data } = await api.get<AlertRow[]>("/alerts", { params: { limit: safeLimit } });
+export type AlertsQuery = {
+  limit?: number;
+  pondId?: string;
+  severity?: Severity;
+  resolved?: boolean;
+};
+
+/**
+ * List all alerts accessible to the authenticated user (across every accessible
+ * pond) by default. Pass `pondId` to filter to a single pond, plus optional
+ * severity/resolved filters.
+ */
+export async function getAlerts(query: AlertsQuery = {}): Promise<AlertRow[]> {
+  const safeLimit = Math.max(1, Math.min(query.limit ?? 200, 500));
+  const params: Record<string, string | number | boolean> = { limit: safeLimit };
+  if (query.pondId) params.pond_id = query.pondId;
+  if (query.severity) params.severity = query.severity;
+  if (typeof query.resolved === "boolean") params.resolved = query.resolved;
+  const { data } = await api.get<AlertRow[]>("/alerts", { params });
   return Array.isArray(data) ? data : [];
 }
 
@@ -285,6 +301,36 @@ export async function getSettings(pondId: string): Promise<SettingsResponse> {
 
 export async function updateSettings(pondId: string, payload: SettingsPayload): Promise<SettingsResponse> {
   const { data } = await api.put<SettingsResponse>(`/settings/${encodeURIComponent(pondId)}`, payload);
+  return data;
+}
+
+// ── Phase 13: hybrid settings (global defaults + per-pond effective) ─────────
+
+export type EffectiveSettingsResponse = {
+  scope: "pond";
+  pond_id: string;
+  global: SettingsResponse;
+  override: SettingsResponse | null;
+  effective: SettingsResponse;
+};
+
+export async function getGlobalSettings(): Promise<SettingsResponse> {
+  const { data } = await api.get<SettingsResponse>("/settings");
+  return data;
+}
+
+export async function updateGlobalSettings(payload: SettingsPayload): Promise<SettingsResponse> {
+  const { data } = await api.put<SettingsResponse>("/settings", payload);
+  return data;
+}
+
+export async function getEffectivePondSettings(pondId: string): Promise<EffectiveSettingsResponse> {
+  const { data } = await api.get<EffectiveSettingsResponse>(`/settings/ponds/${encodeURIComponent(pondId)}`);
+  return data;
+}
+
+export async function updatePondOverride(pondId: string, payload: SettingsPayload): Promise<EffectiveSettingsResponse> {
+  const { data } = await api.put<EffectiveSettingsResponse>(`/settings/ponds/${encodeURIComponent(pondId)}`, payload);
   return data;
 }
 

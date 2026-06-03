@@ -12,13 +12,25 @@ from app.services import data_service
 router = APIRouter(tags=["Alerts"])
 
 
-@router.get("/alerts", summary="List all alerts")
+@router.get("/alerts", summary="List all accessible alerts")
 def alerts(
+    pond_id: Optional[str] = Query(default=None, description="Filter by pond (must be accessible)"),
+    severity: Optional[str] = Query(default=None, description="Filter by severity (low/medium/high)"),
+    resolved: Optional[bool] = Query(default=None, description="Filter by resolved state"),
     limit: Optional[int] = Query(default=None, ge=1, le=500),
-    user_id: str = Depends(get_current_user_id),
+    current_user: CurrentUser = Depends(get_current_user),
     db: Optional[Session] = Depends(get_db),
 ):
-    return data_service.list_alerts(user_id, limit=limit, db=db)
+    """
+    Return every alert the authenticated user can access (across all accessible
+    ponds) by default. Optional filters narrow the result; ``pond_id`` is validated
+    against the user's pond access (404 if not accessible).
+    """
+    if pond_id and not data_service.pond_exists(current_user.id, pond_id, db=db, is_admin=current_user.is_admin()):
+        raise HTTPException(status_code=404, detail="Pond not found")
+    return data_service.list_alerts(
+        current_user.id, limit=limit, db=db, pond_id=pond_id, severity=severity, resolved=resolved,
+    )
 
 
 @router.get("/alerts/{pond_id}", summary="List alerts by pond")
