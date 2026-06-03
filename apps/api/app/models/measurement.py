@@ -26,6 +26,7 @@ class Measurement(Base):
     severity = Column(String, default="normal", nullable=False)
     status = Column(String, default="normal", nullable=False)
     model_version = Column(String, default="rules-mvp-v1", nullable=False)
+    engine = Column(String, default="rules-fallback", nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
     pond = relationship("Pond", back_populates="measurements")

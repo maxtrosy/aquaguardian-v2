@@ -38,6 +38,7 @@ def measurement_to_dict(row: Measurement) -> Dict[str, Any]:
         "recommendations": [],
         "recommendation_priority": "high" if row.severity == "high" else row.severity,
         "model_version": row.model_version,
+        "engine": getattr(row, "engine", "rules-fallback"),
     }
 
 
@@ -83,6 +84,7 @@ def create_measurement(db: Session, user_id: str, pond_id: str, payload: Any, an
         severity=analysis["severity"],
         status=analysis["status"],
         model_version=analysis["model_version"],
+        engine=analysis.get("engine", "rules-fallback"),
         created_at=now,
     )
     db.add(row)
