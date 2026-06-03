@@ -46,14 +46,21 @@ def update_user(user_id: str, payload: AdminUserUpdate, current_user: CurrentUse
 
 @router.delete("/users/{user_id}", summary="Admin: delete user")
 def delete_user(user_id: str, current_user: CurrentUser = Depends(require_admin), db: Optional[Session] = Depends(get_db)):
-    if not admin_service.delete_user(db, current_user.id, user_id):
+    try:
+        ok = admin_service.delete_user(db, current_user.id, user_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    if not ok:
         raise HTTPException(status_code=404, detail="User not found")
     return {"ok": True}
 
 
 @router.post("/users/{user_id}/deactivate", summary="Admin: deactivate user")
 def deactivate_user(user_id: str, current_user: CurrentUser = Depends(require_admin), db: Optional[Session] = Depends(get_db)):
-    user = admin_service.set_user_active(db, current_user.id, user_id, False)
+    try:
+        user = admin_service.set_user_active(db, current_user.id, user_id, False)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return user

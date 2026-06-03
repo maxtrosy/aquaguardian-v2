@@ -46,6 +46,10 @@ def list_users(db: Session) -> List[User]:
     return db.query(User).order_by(User.created_at.asc()).all()
 
 
+def count_active_admins(db: Session) -> int:
+    return db.query(User).filter(User.role == "admin", User.is_active == True).count()  # noqa: E712
+
+
 def create_user(
     db: Session,
     user_id: str,

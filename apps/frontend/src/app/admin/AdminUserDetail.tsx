@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Edit, KeyRound, Mail, Power, PowerOff, Trash2 } from "lucide-react";
 
 import {
+  assignmentLabel,
   activateUser,
   deactivateUser,
   deleteUser,
@@ -105,6 +106,21 @@ export function AdminUserDetail({ userId, onNavigate }: AdminUserDetailProps) {
               <Info label="Actualizado" value={formatDateTime(user.updated_at)} />
             </div>
 
+            <div className="mt-5 grid gap-4 border-t border-gray-100 pt-4 sm:grid-cols-2">
+              <ListInfo
+                label="Asignaciones explicitas"
+                values={user.pond_assignments.map(assignmentLabel)}
+                empty="Sin asignaciones explicitas"
+              />
+              <ListInfo
+                label="Acceso efectivo"
+                values={user.effective_ponds.map((pond) =>
+                  `${pond.pond_name || pond.pond_id} (${pond.access_source})`
+                )}
+                empty="Sin acceso efectivo registrado"
+              />
+            </div>
+
             <div className="mt-6 flex flex-wrap gap-2 border-t border-gray-100 pt-4">
               <button
                 type="button"
@@ -140,7 +156,13 @@ export function AdminUserDetail({ userId, onNavigate }: AdminUserDetailProps) {
               <button
                 type="button"
                 disabled={working}
-                onClick={() => runAction("Usuario deshabilitado.", () => deleteUser(user.id), `Deshabilitar/eliminar a ${user.email}?`)}
+                onClick={() =>
+                  runAction(
+                    "Usuario eliminado.",
+                    () => deleteUser(user.id),
+                    `Eliminar usuario? Esta accion no es lo mismo que deshabilitar. ${user.email} quedara marcado como deleted.`
+                  )
+                }
                 className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-red-200 px-3 text-sm text-red-700 hover:bg-red-50 disabled:opacity-50"
               >
                 <Trash2 className="h-4 w-4" />
@@ -161,6 +183,25 @@ function Info({ label, value }: { label: string; value: string }) {
     <div className="rounded-lg bg-gray-50 p-3">
       <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
       <p className="mt-1 break-words text-sm font-medium text-gray-900">{value}</p>
+    </div>
+  );
+}
+
+function ListInfo({ label, values, empty }: { label: string; values: string[]; empty: string }) {
+  return (
+    <div className="rounded-lg bg-gray-50 p-3">
+      <p className="text-xs font-medium uppercase tracking-wide text-gray-500">{label}</p>
+      {values.length ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {values.map((value) => (
+            <span key={value} className="rounded-md bg-white px-2 py-1 text-xs text-gray-700 ring-1 ring-gray-200">
+              {value}
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-1 text-sm text-gray-500">{empty}</p>
+      )}
     </div>
   );
 }

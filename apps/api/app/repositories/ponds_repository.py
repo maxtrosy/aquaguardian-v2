@@ -1,9 +1,11 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.models.pond import Pond
+from app.models.pond_assignment import PondAssignment
 
 
 def pond_to_dict(pond: Pond) -> Dict[str, Any]:
@@ -28,6 +30,17 @@ def list_all_ponds(db: Session) -> List[Dict[str, Any]]:
 
 
 def list_ponds_by_user(db: Session, user_id: str) -> List[Dict[str, Any]]:
+    assigned = db.query(PondAssignment.pond_id).filter(PondAssignment.user_id == user_id)
+    rows = (
+        db.query(Pond)
+        .filter(or_(Pond.user_id == user_id, Pond.pond_id.in_(assigned)))
+        .order_by(Pond.pond_id.asc())
+        .all()
+    )
+    return [pond_to_dict(row) for row in rows]
+
+
+def list_owned_ponds(db: Session, user_id: str) -> List[Dict[str, Any]]:
     rows = db.query(Pond).filter(Pond.user_id == user_id).order_by(Pond.pond_id.asc()).all()
     return [pond_to_dict(row) for row in rows]
 
@@ -35,7 +48,12 @@ def list_ponds_by_user(db: Session, user_id: str) -> List[Dict[str, Any]]:
 def get_pond_by_id(db: Session, user_id: str, pond_id: str, is_admin: bool = False) -> Optional[Pond]:
     if is_admin:
         return db.query(Pond).filter(Pond.pond_id == pond_id).first()
-    return db.query(Pond).filter(Pond.user_id == user_id, Pond.pond_id == pond_id).first()
+    assigned = db.query(PondAssignment.pond_id).filter(PondAssignment.user_id == user_id)
+    return (
+        db.query(Pond)
+        .filter(Pond.pond_id == pond_id, or_(Pond.user_id == user_id, Pond.pond_id.in_(assigned)))
+        .first()
+    )
 
 
 def create_pond(db: Session, user_id: str, payload: Any) -> Dict[str, Any]:

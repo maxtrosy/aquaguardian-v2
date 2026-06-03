@@ -178,9 +178,12 @@ export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
                             onClick={() => setExpandedUserId(expandedUserId === user.id ? null : user.id)}
                             className="max-w-48 rounded-md bg-gray-100 px-2 py-1 text-left text-xs text-gray-700 hover:bg-gray-200"
                           >
-                            {user.pond_assignments.length
-                              ? assignmentPondIds(user).join(", ")
-                              : "Sin asignaciones explicitas"}
+                            {user.pond_assignments.length ? assignmentPondIds(user).join(", ") : "Sin asignaciones explicitas"}
+                            {user.effective_ponds.length > user.pond_assignments.length && (
+                              <span className="mt-1 block text-[11px] text-gray-500">
+                                Acceso efectivo: {user.effective_ponds.map((pond) => pond.pond_id).join(", ")}
+                              </span>
+                            )}
                           </button>
                         </td>
                         <td className="px-4 py-3 text-gray-600">{formatDateTime(user.last_login_at)}</td>
@@ -241,9 +244,9 @@ export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
                               onClick={() =>
                                 runAction(
                                   user,
-                                  "Usuario deshabilitado",
+                                  "Usuario eliminado",
                                   () => deleteUser(user.id),
-                                  `Deshabilitar/eliminar logicamente a ${user.email}?`
+                                  `Eliminar usuario? Esta accion no es lo mismo que deshabilitar. ${user.email} quedara marcado como deleted.`
                                 )
                               }
                               className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"

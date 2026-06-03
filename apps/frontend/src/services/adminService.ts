@@ -8,6 +8,12 @@ export type AdminPondAssignment = {
   pond_name?: string | null;
 };
 
+export type AdminEffectivePond = {
+  pond_id: string;
+  pond_name?: string | null;
+  access_source: "assignment" | "owner" | "admin" | string;
+};
+
 export type AdminUser = {
   id: string;
   email: string;
@@ -19,6 +25,7 @@ export type AdminUser = {
   created_at?: string | null;
   updated_at?: string | null;
   pond_assignments: AdminPondAssignment[];
+  effective_ponds: AdminEffectivePond[];
   invite_token?: string | null;
 };
 
@@ -62,6 +69,7 @@ export type TokenActionResponse = {
 
 function normalizeUser(user: AdminUser): AdminUser {
   const rawAssignments = Array.isArray(user.pond_assignments) ? user.pond_assignments : [];
+  const rawEffectivePonds = Array.isArray(user.effective_ponds) ? user.effective_ponds : [];
   return {
     ...user,
     pond_assignments: rawAssignments
@@ -71,6 +79,19 @@ function normalizeUser(user: AdminUser): AdminUser {
         return null;
       })
       .filter((item): item is AdminPondAssignment => Boolean(item?.pond_id)),
+    effective_ponds: rawEffectivePonds
+      .map((item: any) => {
+        if (typeof item === "string") return { pond_id: item, pond_name: null, access_source: "unknown" };
+        if (item?.pond_id) {
+          return {
+            pond_id: String(item.pond_id),
+            pond_name: item.pond_name ?? null,
+            access_source: item.access_source ?? "unknown",
+          };
+        }
+        return null;
+      })
+      .filter((item): item is AdminEffectivePond => Boolean(item?.pond_id)),
   };
 }
 

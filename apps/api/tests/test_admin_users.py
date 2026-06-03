@@ -210,6 +210,11 @@ def test_admin_user_detail_returns_explicit_assignments(client, admin_headers):
         {"pond_id": "pond-002", "pond_name": "Estanque Juveniles"},
     ]
 
+    users = client.get("/admin/users", headers=admin_headers).json()
+    zahir = next(item for item in users if item["id"] == created["id"])
+    assert zahir["pond_assignments"] == assignments
+    assert any(item["pond_id"] == "pond-001" and item["access_source"] == "assignment" for item in zahir["effective_ponds"])
+
 
 def test_admin_assignment_post_delete_and_no_duplicates(client, admin_headers):
     created = client.post(
@@ -241,6 +246,77 @@ def test_admin_assignment_post_delete_and_no_duplicates(client, admin_headers):
     assert removed.status_code == 200
     detail_after = client.get(f"/admin/users/{created['id']}", headers=admin_headers).json()
     assert detail_after["pond_assignments"] == []
+
+
+def test_non_admin_with_assignment_can_list_assigned_ponds(client, admin_headers):
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "assignedviewer@example.com", "name": "Assigned Viewer", "role": "viewer"},
+    ).json()
+    client.post("/auth/accept-invite", json={"token": created["invite_token"], "password": "viewer-pass-123"})
+    client.post(
+        f"/admin/users/{created['id']}/pond-assignments",
+        headers=admin_headers,
+        json={"pond_id": "pond-001", "role": "viewer"},
+    )
+
+    login = client.post("/auth/login", json={"email": "assignedviewer@example.com", "password": "viewer-pass-123"}).json()
+    headers = {"Authorization": f"Bearer {login['auth']['access_token']}"}
+    ponds = client.get("/ponds", headers=headers)
+
+    assert ponds.status_code == 200
+    assert any(item["pond_id"] == "pond-001" for item in ponds.json())
+
+
+def test_deactivate_keeps_user_and_sets_disabled(client, admin_headers):
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "disableme@example.com", "name": "Disable Me", "role": "viewer"},
+    ).json()
+
+    response = client.post(f"/admin/users/{created['id']}/deactivate", headers=admin_headers)
+    detail = client.get(f"/admin/users/{created['id']}", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert detail.status_code == 200
+    assert detail.json()["is_active"] is False
+    assert detail.json()["invite_status"] == "disabled"
+
+
+def test_delete_is_soft_delete_and_distinct_from_deactivate(client, admin_headers):
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "deleteme@example.com", "name": "Delete Me", "role": "viewer"},
+    ).json()
+
+    response = client.delete(f"/admin/users/{created['id']}", headers=admin_headers)
+    detail = client.get(f"/admin/users/{created['id']}", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert detail.status_code == 200
+    assert detail.json()["is_active"] is False
+    assert detail.json()["invite_status"] == "deleted"
+
+
+def test_admin_cannot_delete_or_disable_itself(client, admin_headers):
+    delete_response = client.delete("/admin/users/dev-admin", headers=admin_headers)
+    deactivate_response = client.post("/admin/users/dev-admin/deactivate", headers=admin_headers)
+
+    assert delete_response.status_code == 409
+    assert deactivate_response.status_code == 409
+
+
+def test_cannot_delete_only_active_admin_from_other_admin_token(client):
+    from app.core.security import create_access_token
+
+    token = create_access_token("other-admin", claims={"role": "admin", "name": "Other Admin"})
+    response = client.delete("/admin/users/dev-admin", headers={"Authorization": f"Bearer {token}"})
+
+    assert response.status_code == 409
+    assert "only active admin" in response.json()["detail"]
 
 
 def test_audit_log_created_when_admin_creates_user(client, admin_headers):

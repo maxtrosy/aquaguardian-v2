@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.security import hash_password, verify_password
 from app.repositories import audit_logs_repository, pond_assignments_repository, user_tokens_repository, users_repository
-from app.repositories.ponds_repository import get_pond_by_id
+from app.repositories.ponds_repository import get_pond_by_id, list_all_ponds, list_owned_ponds
 from app.services import data_service, demo_store, email_service
 
 
@@ -65,6 +65,7 @@ def memory_public_user(user: Dict) -> Dict:
         "created_at": user.get("created_at"),
         "updated_at": user.get("updated_at"),
         "pond_assignments": normalize_memory_assignments(assignments),
+        "effective_ponds": memory_effective_ponds(user),
     }
 
 
@@ -87,6 +88,69 @@ def memory_pond_name(pond_id: str) -> Optional[str]:
     return None
 
 
+def memory_effective_ponds(user: Dict) -> List[Dict]:
+    user_id = user["id"]
+    role = user.get("role")
+    results: Dict[str, Dict] = {}
+
+    if role == "admin":
+        for data in demo_store.USER_DATA.values():
+            for pond_id, pond in data.get("ponds", {}).items():
+                results[pond_id] = {
+                    "pond_id": pond_id,
+                    "pond_name": pond.get("name"),
+                    "access_source": "admin",
+                }
+        return sorted(results.values(), key=lambda item: item["pond_id"])
+
+    for pond_id, pond in demo_store.get_user_store(user_id).get("ponds", {}).items():
+        results[pond_id] = {
+            "pond_id": pond_id,
+            "pond_name": pond.get("name"),
+            "access_source": "owner",
+        }
+
+    for assignment in normalize_memory_assignments(user.get("pond_assignments", [])):
+        results[assignment["pond_id"]] = {
+            "pond_id": assignment["pond_id"],
+            "pond_name": assignment.get("pond_name"),
+            "access_source": "assignment",
+        }
+
+    return sorted(results.values(), key=lambda item: item["pond_id"])
+
+
+def effective_ponds(db: Optional[Session], user) -> List[Dict]:
+    if not data_service.use_database(db):
+        return memory_effective_ponds(user)
+
+    results: Dict[str, Dict] = {}
+    if user.role == "admin":
+        for pond in list_all_ponds(db):
+            results[pond["pond_id"]] = {
+                "pond_id": pond["pond_id"],
+                "pond_name": pond.get("name"),
+                "access_source": "admin",
+            }
+        return sorted(results.values(), key=lambda item: item["pond_id"])
+
+    for pond in list_owned_ponds(db, user.id):
+        results[pond["pond_id"]] = {
+            "pond_id": pond["pond_id"],
+            "pond_name": pond.get("name"),
+            "access_source": "owner",
+        }
+
+    for assignment in pond_assignments_repository.list_assignments_by_user(db, user.id):
+        results[assignment["pond_id"]] = {
+            "pond_id": assignment["pond_id"],
+            "pond_name": assignment.get("pond_name"),
+            "access_source": "assignment",
+        }
+
+    return sorted(results.values(), key=lambda item: item["pond_id"])
+
+
 def user_response(db: Optional[Session], user) -> Dict:
     if data_service.use_database(db):
         data = users_repository.public_user(user)
@@ -97,6 +161,7 @@ def user_response(db: Optional[Session], user) -> Dict:
             }
             for item in pond_assignments_repository.list_assignments_by_user(db, user.id)
         ]
+        data["effective_ponds"] = effective_ponds(db, user)
         return data
     return memory_public_user(user)
 
@@ -183,11 +248,34 @@ def update_user(db: Optional[Session], actor_user_id: str, user_id: str, payload
     return memory_public_user(user)
 
 
+def ensure_can_disable_or_delete(db: Optional[Session], actor_user_id: str, target_user, action: str) -> None:
+    target_id = target_user.id if data_service.use_database(db) else target_user["id"]
+    target_role = target_user.role if data_service.use_database(db) else target_user.get("role")
+    target_active = target_user.is_active if data_service.use_database(db) else target_user.get("is_active", True)
+
+    if actor_user_id == target_id:
+        raise ValueError("Admin cannot {0} itself".format(action))
+
+    if target_role == "admin" and target_active:
+        if data_service.use_database(db):
+            active_admins = users_repository.count_active_admins(db)
+        else:
+            active_admins = sum(
+                1
+                for item in demo_store.USERS.values()
+                if item.get("role") == "admin" and item.get("is_active", True)
+            )
+        if active_admins <= 1:
+            raise ValueError("Cannot {0} the only active admin".format(action))
+
+
 def set_user_active(db: Optional[Session], actor_user_id: str, user_id: str, is_active: bool) -> Optional[Dict]:
     user = get_user(db, user_id)
     if not user:
         return None
     status = "active" if is_active else "disabled"
+    if not is_active:
+        ensure_can_disable_or_delete(db, actor_user_id, user, "disable")
     if data_service.use_database(db):
         updated = users_repository.set_active(db, user, is_active, status)
         audit(db, actor_user_id, "admin_activate_user" if is_active else "admin_deactivate_user", "user", user_id)
@@ -203,7 +291,13 @@ def delete_user(db: Optional[Session], actor_user_id: str, user_id: str) -> bool
     user = get_user(db, user_id)
     if not user:
         return False
-    set_user_active(db, actor_user_id, user_id, False)
+    ensure_can_disable_or_delete(db, actor_user_id, user, "delete")
+    if data_service.use_database(db):
+        users_repository.set_active(db, user, False, "deleted")
+    else:
+        user["is_active"] = False
+        user["invite_status"] = "deleted"
+        user["updated_at"] = datetime.utcnow().isoformat()
     audit(db, actor_user_id, "admin_delete_user", "user", user_id)
     return True
 

@@ -91,6 +91,12 @@ class AdminUserPondAssignment(BaseModel):
     pond_name: Optional[str] = None
 
 
+class AdminUserEffectivePond(BaseModel):
+    pond_id: str
+    pond_name: Optional[str] = None
+    access_source: str
+
+
 class AdminUserResponse(BaseModel):
     id: str
     email: str
@@ -102,3 +108,4 @@ class AdminUserResponse(BaseModel):
     created_at: Optional[str] = None
     updated_at: Optional[str] = None
     pond_assignments: list[AdminUserPondAssignment] = []
+    effective_ponds: list[AdminUserEffectivePond] = []

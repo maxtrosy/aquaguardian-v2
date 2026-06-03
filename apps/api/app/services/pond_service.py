@@ -13,12 +13,41 @@ def _store(user_id: str) -> Dict[str, Any]:
     return demo_store.get_user_store(user_id)
 
 
+def _assigned_pond_ids(user_id: str) -> List[str]:
+    user = demo_store.get_user_by_id(user_id)
+    assignments = user.get("pond_assignments", []) if user else []
+    result = []
+    for item in assignments:
+        pond_id = item.get("pond_id") if isinstance(item, dict) else item
+        if pond_id:
+            result.append(pond_id)
+    return result
+
+
+def _find_pond(pond_id: str) -> Optional[Dict[str, Any]]:
+    for data in demo_store.USER_DATA.values():
+        pond = data.get("ponds", {}).get(pond_id)
+        if pond:
+            return pond
+    return None
+
+
 def get_pond(user_id: str, pond_id: str) -> Optional[Dict[str, Any]]:
-    return _store(user_id)["ponds"].get(pond_id)
+    pond = _store(user_id)["ponds"].get(pond_id)
+    if pond:
+        return pond
+    if pond_id in _assigned_pond_ids(user_id):
+        return _find_pond(pond_id)
+    return None
 
 
 def list_ponds(user_id: str) -> List[Dict[str, Any]]:
-    return list(_store(user_id)["ponds"].values())
+    ponds = {pond["pond_id"]: pond for pond in _store(user_id)["ponds"].values()}
+    for pond_id in _assigned_pond_ids(user_id):
+        pond = _find_pond(pond_id)
+        if pond:
+            ponds[pond_id] = pond
+    return list(ponds.values())
 
 
 def create_pond(user_id: str, payload: PondCreate) -> Dict[str, Any]:
@@ -75,13 +104,25 @@ def delete_pond(user_id: str, pond_id: str) -> bool:
 
 
 def get_pond_history(user_id: str, pond_id: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
-    history = _store(user_id)["measurements"].get(pond_id, [])
+    store = _store(user_id)
+    if pond_id not in store["measurements"] and pond_id in _assigned_pond_ids(user_id):
+        for data in demo_store.USER_DATA.values():
+            if pond_id in data.get("measurements", {}):
+                store = data
+                break
+    history = store["measurements"].get(pond_id, [])
     return history[-limit:] if limit else history
 
 
 def get_pond_status(user_id: str, pond_id: str) -> Optional[Dict[str, Any]]:
     store = _store(user_id)
     pond = store["ponds"].get(pond_id)
+    if not pond and pond_id in _assigned_pond_ids(user_id):
+        for data in demo_store.USER_DATA.values():
+            if pond_id in data.get("ponds", {}):
+                store = data
+                pond = data["ponds"][pond_id]
+                break
     if not pond:
         return None
     history = store["measurements"].get(pond_id, [])
@@ -118,8 +159,7 @@ def get_pond_status(user_id: str, pond_id: str) -> Optional[Dict[str, Any]]:
 
 
 def list_statuses(user_id: str) -> List[Dict[str, Any]]:
-    store = _store(user_id)
-    return [status for status in (get_pond_status(user_id, pond_id) for pond_id in store["ponds"]) if status]
+    return [status for status in (get_pond_status(user_id, pond["pond_id"]) for pond in list_ponds(user_id)) if status]
 
 
 def create_measurement(user_id: str, payload: MeasurementCreate) -> Dict[str, Any]:
