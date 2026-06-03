@@ -2,7 +2,7 @@ def test_alerts_do_not_mix_users(client, admin_headers, finca_headers):
     admin_alerts = client.get("/alerts", headers=admin_headers).json()
     finca_alerts = client.get("/alerts", headers=finca_headers).json()
     assert {item["pond_id"] for item in admin_alerts} == {"pond-002", "pond-003"}
-    assert {item["pond_id"] for item in finca_alerts} == {"finca-pond-002"}
+    assert {item["pond_id"] for item in finca_alerts} == {"pond-005"}
 
 
 def test_alerts_by_pond_are_scoped(client, admin_headers):

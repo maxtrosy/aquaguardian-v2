@@ -33,15 +33,15 @@ def list_ponds(user_id: str, db: Optional[Session] = None, role: str = "owner"):
     return memory_ponds.list_ponds(user_id)
 
 
-def pond_exists(user_id: str, pond_id: str, db: Optional[Session] = None) -> bool:
+def pond_exists(user_id: str, pond_id: str, db: Optional[Session] = None, is_admin: bool = False) -> bool:
     if use_database(db):
-        return ponds_repository.get_pond_by_id(db, user_id, pond_id) is not None
+        return ponds_repository.get_pond_by_id(db, user_id, pond_id, is_admin=is_admin) is not None
     return pond_id in demo_store.get_user_store(user_id)["ponds"]
 
 
-def get_pond(user_id: str, pond_id: str, db: Optional[Session] = None):
+def get_pond(user_id: str, pond_id: str, db: Optional[Session] = None, is_admin: bool = False):
     if use_database(db):
-        row = ponds_repository.get_pond_by_id(db, user_id, pond_id)
+        row = ponds_repository.get_pond_by_id(db, user_id, pond_id, is_admin=is_admin)
         return pond_to_dict(row) if row else None
     return memory_ponds.get_pond(user_id, pond_id)
 
@@ -52,30 +52,30 @@ def create_pond(user_id: str, payload: PondCreate, db: Optional[Session] = None)
     return memory_ponds.create_pond(user_id, payload)
 
 
-def update_pond(user_id: str, pond_id: str, payload: PondUpdate, db: Optional[Session] = None):
+def update_pond(user_id: str, pond_id: str, payload: PondUpdate, db: Optional[Session] = None, is_admin: bool = False):
     if use_database(db):
-        return ponds_repository.update_pond(db, user_id, pond_id, payload)
+        return ponds_repository.update_pond(db, user_id, pond_id, payload, is_admin=is_admin)
     return memory_ponds.update_pond(user_id, pond_id, payload)
 
 
-def delete_pond(user_id: str, pond_id: str, db: Optional[Session] = None) -> bool:
+def delete_pond(user_id: str, pond_id: str, db: Optional[Session] = None, is_admin: bool = False) -> bool:
     if use_database(db):
-        return ponds_repository.delete_pond(db, user_id, pond_id)
+        return ponds_repository.delete_pond(db, user_id, pond_id, is_admin=is_admin)
     return memory_ponds.delete_pond(user_id, pond_id)
 
 
-def get_pond_history(user_id: str, pond_id: str, limit: Optional[int] = None, db: Optional[Session] = None):
+def get_pond_history(user_id: str, pond_id: str, limit: Optional[int] = None, db: Optional[Session] = None, is_admin: bool = False):
     if use_database(db):
-        return measurements_repository.list_history(db, user_id, pond_id, limit=limit)
+        return measurements_repository.list_history(db, user_id, pond_id, limit=limit, is_admin=is_admin)
     return memory_ponds.get_pond_history(user_id, pond_id, limit=limit)
 
 
-def get_pond_status(user_id: str, pond_id: str, db: Optional[Session] = None):
+def get_pond_status(user_id: str, pond_id: str, db: Optional[Session] = None, is_admin: bool = False):
     if use_database(db):
-        pond = ponds_repository.get_pond_by_id(db, user_id, pond_id)
+        pond = ponds_repository.get_pond_by_id(db, user_id, pond_id, is_admin=is_admin)
         if not pond:
             return None
-        latest = measurements_repository.latest_measurement(db, user_id, pond_id)
+        latest = measurements_repository.latest_measurement(db, user_id, pond_id, is_admin=is_admin)
         if latest:
             return {**pond_to_dict(pond), **latest, "last_update": latest["timestamp"], "last_measurement": latest["timestamp"]}
         timestamp = pond.last_update.isoformat() if pond.last_update else datetime.utcnow().isoformat()
@@ -141,9 +141,9 @@ def list_alerts(user_id: str, limit: Optional[int] = None, db: Optional[Session]
     return memory_list_alerts(user_id, limit=limit)
 
 
-def list_alerts_by_pond(user_id: str, pond_id: str, limit: Optional[int] = None, db: Optional[Session] = None):
+def list_alerts_by_pond(user_id: str, pond_id: str, limit: Optional[int] = None, db: Optional[Session] = None, is_admin: bool = False):
     if use_database(db):
-        return alerts_repository.list_alerts_by_pond(db, user_id, pond_id, limit=limit)
+        return alerts_repository.list_alerts_by_pond(db, user_id, pond_id, limit=limit, is_admin=is_admin)
     return memory_list_alerts_by_pond(user_id, pond_id, limit=limit)
 
 
@@ -192,18 +192,18 @@ def get_device_history(user_id: str, device_id: str, limit: int = 200, db: Optio
     return history[device_id][:limit]
 
 
-def get_settings(user_id: str, pond_id: str, db: Optional[Session] = None):
+def get_settings(user_id: str, pond_id: str, db: Optional[Session] = None, is_admin: bool = False):
     if use_database(db):
-        return settings_repository.ensure_settings(db, user_id, pond_id)
+        return settings_repository.ensure_settings(db, user_id, pond_id, is_admin=is_admin)
     store = demo_store.get_user_store(user_id)
     if pond_id not in store["settings"]:
         store["settings"][pond_id] = demo_store.default_settings(pond_id)
     return store["settings"][pond_id]
 
 
-def update_settings(user_id: str, pond_id: str, payload: SettingsPayload, db: Optional[Session] = None):
+def update_settings(user_id: str, pond_id: str, payload: SettingsPayload, db: Optional[Session] = None, is_admin: bool = False):
     if use_database(db):
-        return settings_repository.update_settings(db, user_id, pond_id, payload)
+        return settings_repository.update_settings(db, user_id, pond_id, payload, is_admin=is_admin)
     store = demo_store.get_user_store(user_id)
     current = dict(store["settings"].get(pond_id, demo_store.default_settings(pond_id)))
     data = payload.model_dump(exclude_unset=True) if hasattr(payload, "model_dump") else payload.dict(exclude_unset=True)

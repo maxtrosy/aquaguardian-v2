@@ -1,5 +1,5 @@
 NORMAL_PAYLOAD = {
-    "pond_id": "finca-pond-001",
+    "pond_id": "pond-004",
     "temperature": 27,
     "ph": 7.2,
     "oxygen": 6.1,
@@ -9,7 +9,7 @@ NORMAL_PAYLOAD = {
 }
 
 CRITICAL_PAYLOAD = {
-    "pond_id": "finca-pond-001",
+    "pond_id": "pond-004",
     "temperature": 34,
     "ph": 5.7,
     "oxygen": 2.8,
@@ -24,7 +24,7 @@ def test_create_normal_measurement(client, finca_headers):
     assert response.status_code == 200
     data = response.json()
     assert set(data.keys()) == {"measurement", "analysis", "alert"}
-    assert data["measurement"]["pond_id"] == "finca-pond-001"
+    assert data["measurement"]["pond_id"] == "pond-004"
     for field in ("score", "threshold", "is_anomaly", "severity", "model_version"):
         assert field in data["analysis"]
 
@@ -35,7 +35,7 @@ def test_create_critical_measurement_creates_alert(client, finca_headers):
     data = response.json()
     assert data["analysis"]["is_anomaly"] is True
     assert data["alert"] is not None
-    assert data["alert"]["pond_id"] == "finca-pond-001"
+    assert data["alert"]["pond_id"] == "pond-004"
 
 
 def test_measurement_requires_oxygen(client, finca_headers):

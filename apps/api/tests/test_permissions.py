@@ -120,7 +120,7 @@ def test_delete_pond_admin_only(client, admin_headers, finca_headers):
     assert r.status_code == 404  # not found, but not 403
 
     # Finca (owner role) gets 403 trying to delete
-    r = client.delete("/ponds/finca-pond-001", headers=finca_headers)
+    r = client.delete("/ponds/pond-004", headers=finca_headers)
     assert r.status_code == 403
 
 

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.routes.deps import get_current_user_id
+from app.routes.deps import get_current_user_id, get_current_user, CurrentUser
 from app.services import data_service
 
 
@@ -24,12 +24,12 @@ def alerts(
 def alerts_by_pond(
     pond_id: str,
     limit: Optional[int] = Query(default=None, ge=1, le=500),
-    user_id: str = Depends(get_current_user_id),
+    current_user: CurrentUser = Depends(get_current_user),
     db: Optional[Session] = Depends(get_db),
 ):
-    if not data_service.pond_exists(user_id, pond_id, db=db):
+    if not data_service.pond_exists(current_user.id, pond_id, db=db, is_admin=current_user.is_admin()):
         raise HTTPException(status_code=404, detail="Pond not found")
-    return data_service.list_alerts_by_pond(user_id, pond_id, limit=limit, db=db)
+    return data_service.list_alerts_by_pond(current_user.id, pond_id, limit=limit, db=db, is_admin=current_user.is_admin())
 
 
 @router.patch("/alerts/{alert_id}/resolve", summary="Resolve alert")

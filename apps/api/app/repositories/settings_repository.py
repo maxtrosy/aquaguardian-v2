@@ -33,13 +33,16 @@ def settings_to_dict(row: PondSettings) -> Dict[str, Any]:
     return data
 
 
-def get_settings(db: Session, user_id: str, pond_id: str) -> Optional[Dict[str, Any]]:
-    row = db.query(PondSettings).filter(PondSettings.user_id == user_id, PondSettings.pond_id == pond_id).first()
+def get_settings(db: Session, user_id: str, pond_id: str, is_admin: bool = False) -> Optional[Dict[str, Any]]:
+    if is_admin:
+        row = db.query(PondSettings).filter(PondSettings.pond_id == pond_id).first()
+    else:
+        row = db.query(PondSettings).filter(PondSettings.user_id == user_id, PondSettings.pond_id == pond_id).first()
     return settings_to_dict(row) if row else None
 
 
-def ensure_settings(db: Session, user_id: str, pond_id: str) -> Dict[str, Any]:
-    existing = get_settings(db, user_id, pond_id)
+def ensure_settings(db: Session, user_id: str, pond_id: str, is_admin: bool = False) -> Dict[str, Any]:
+    existing = get_settings(db, user_id, pond_id, is_admin=is_admin)
     if existing:
         return existing
     now = datetime.utcnow()
@@ -50,8 +53,11 @@ def ensure_settings(db: Session, user_id: str, pond_id: str) -> Dict[str, Any]:
     return settings_to_dict(row)
 
 
-def update_settings(db: Session, user_id: str, pond_id: str, payload: Any) -> Dict[str, Any]:
-    row = db.query(PondSettings).filter(PondSettings.user_id == user_id, PondSettings.pond_id == pond_id).first()
+def update_settings(db: Session, user_id: str, pond_id: str, payload: Any, is_admin: bool = False) -> Dict[str, Any]:
+    if is_admin:
+        row = db.query(PondSettings).filter(PondSettings.pond_id == pond_id).first()
+    else:
+        row = db.query(PondSettings).filter(PondSettings.user_id == user_id, PondSettings.pond_id == pond_id).first()
     if not row:
         now = datetime.utcnow()
         row = PondSettings(user_id=user_id, pond_id=pond_id, created_at=now, updated_at=now)
