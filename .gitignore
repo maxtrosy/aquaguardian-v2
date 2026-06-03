@@ -26,6 +26,12 @@ stress_test_output_demo/
 coverage/
 .pytest_cache/
 
+# Playwright (E2E)
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
 # Database
 *.sqlite3
 *.db
