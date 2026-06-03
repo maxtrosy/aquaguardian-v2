@@ -11,8 +11,18 @@ COPY requirements.txt .
 
 RUN pip install --no-cache-dir -r requirements.txt
 
+# Copy application code
 COPY app ./app
+
+# Copy Alembic migrations and config (required for alembic upgrade head)
+COPY alembic.ini .
+COPY alembic ./alembic
+
+# Copy utility scripts (run_migrations.py, start_render.sh)
+COPY scripts ./scripts
 
 EXPOSE 8000
 
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# Runs migrations then starts Uvicorn.
+# If migrations fail, the server never starts (Render keeps old instance alive).
+CMD ["sh", "scripts/start_render.sh"]

@@ -43,7 +43,7 @@ Create a Render Docker Web Service:
 - Dockerfile Path: `./Dockerfile`
 - Health Check Path: `/health`
 
-Render environment variables:
+### Render environment variables
 
 ```text
 ENVIRONMENT=production
@@ -52,19 +52,65 @@ MODEL_VERSION=rules-mvp-v1
 CORS_ORIGINS=https://aquaguardian-v2.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000
 USE_DATABASE=true
 DATABASE_URL=postgresql://user:password@host.neon.tech/aquaguardian?sslmode=require
+USE_ML_MODEL=false
 ```
 
-If you want Render to stay in demo memory mode temporarily:
+Never commit `DATABASE_URL` to the repository. Set it only in Render's environment variables dashboard.
 
-```text
-USE_DATABASE=false
+### Running database migrations on Render
+
+Migrations run automatically on every deploy via `scripts/start_render.sh`, which is the Dockerfile CMD:
+
+```
+CMD ["sh", "scripts/start_render.sh"]
 ```
 
-Do not run migrations automatically in Docker yet. Run them manually from an environment that has the same `DATABASE_URL`:
+Startup sequence:
+```
+[start] Running database migrations...
+[migrations] Running Alembic upgrade head → <host>/<db>
+INFO  [alembic.runtime.migration] Running upgrade ...
+[migrations] Alembic upgrade head completed successfully.
+[start] Starting Uvicorn...
+```
+
+If migrations fail, Uvicorn never starts and Render keeps the previous instance alive.
+
+**Option A — Recommended (current setup):** Migrations run inside the container CMD.
+
+**Option B — Render Pre-deploy Command (if available in your plan):**
+
+In Render → Service → Settings → Pre-Deploy Command:
+```
+python scripts/run_migrations.py
+```
+
+This is cleaner (migrations run before the new container goes live), but requires a Render paid plan that supports Pre-deploy Commands on Docker services.
+
+### Verifying after deploy
 
 ```bash
+# Check storage and database
+curl https://aquaguardian-api-cz91.onrender.com/health
+
+# Expected:
+# {"status":"ok","storage":"database","database_enabled":true}
+
+# Check ML engine (should be rules-fallback in production)
+curl https://aquaguardian-api-cz91.onrender.com/ml/status
+
+# Check Alembic logs in Render dashboard:
+# [migrations] Alembic upgrade head completed successfully.
+```
+
+### First-time seed (run once manually)
+
+After the first deploy with `USE_DATABASE=true`, seed demo data:
+
+```powershell
 cd apps/api
-alembic upgrade head
+$env:USE_DATABASE="true"
+$env:DATABASE_URL="YOUR_NEON_URL"
 python scripts/seed_demo_data.py
 ```
 
