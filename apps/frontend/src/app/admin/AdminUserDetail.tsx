@@ -108,16 +108,16 @@ export function AdminUserDetail({ userId, onNavigate }: AdminUserDetailProps) {
 
             <div className="mt-5 grid gap-4 border-t border-gray-100 pt-4 sm:grid-cols-2">
               <ListInfo
-                label="Asignaciones explicitas"
-                values={user.pond_assignments.map(assignmentLabel)}
-                empty="Sin asignaciones explicitas"
-              />
-              <ListInfo
-                label="Acceso efectivo"
+                label="Estanques con acceso efectivo"
                 values={user.effective_ponds.map((pond) =>
                   `${pond.pond_name || pond.pond_id} (${pond.access_source})`
                 )}
                 empty="Sin acceso efectivo registrado"
+              />
+              <ListInfo
+                label="Asignaciones explicitas"
+                values={user.pond_assignments.map(assignmentLabel)}
+                empty="Sin asignaciones explicitas"
               />
             </div>
 
@@ -171,7 +171,13 @@ export function AdminUserDetail({ userId, onNavigate }: AdminUserDetailProps) {
             </div>
           </div>
 
-          <PondAssignmentEditor user={user} onChanged={loadUser} />
+          <div className="space-y-3">
+            <div>
+              <p className="text-xs font-medium uppercase tracking-wide text-[#3FA9F5]">Asignaciones explicitas editables</p>
+              <p className="mt-1 text-sm text-gray-500">Estos cambios modifican la tabla pond_assignments.</p>
+            </div>
+            <PondAssignmentEditor user={user} onChanged={loadUser} />
+          </div>
         </div>
       )}
     </AdminShell>

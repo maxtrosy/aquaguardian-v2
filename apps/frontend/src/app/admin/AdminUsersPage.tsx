@@ -15,12 +15,12 @@ import {
 import {
   activateUser,
   assignmentLabel,
-  assignmentPondIds,
   deactivateUser,
   deleteUser,
   forcePasswordReset,
   listUsers,
   resendInvite,
+  type AdminEffectivePond,
   type AdminUser,
 } from "../../services/adminService";
 import { formatDateTime } from "../../utils/date";
@@ -31,6 +31,52 @@ import { PondAssignmentEditor } from "./PondAssignmentEditor";
 type AdminUsersPageProps = {
   onNavigate: (path: string) => void;
 };
+
+function getEffectivePondIds(user: AdminUser): string[] {
+  return user.effective_ponds.map((pond) => pond.pond_id);
+}
+
+function getAccessSourceLabel(user: AdminUser): string {
+  const sources = new Set(user.effective_ponds.map((pond) => pond.access_source));
+  if (!user.effective_ponds.length) return "";
+  if (sources.size > 1) return "Acceso mixto";
+  const source = user.effective_ponds[0]?.access_source;
+  if (source === "admin") return "Acceso total de administrador";
+  if (source === "owner") return "Acceso por propiedad";
+  if (source === "assignment") {
+    return user.role === "technician" ? "Acceso tecnico / asignacion" : "Asignacion explicita";
+  }
+  return "Acceso registrado";
+}
+
+function PondsCell({ user }: { user: AdminUser }) {
+  const pondIds = getEffectivePondIds(user);
+  const visiblePonds = pondIds.slice(0, 3);
+  const extraCount = Math.max(pondIds.length - visiblePonds.length, 0);
+  const sourceLabel = getAccessSourceLabel(user);
+
+  if (!pondIds.length) {
+    return <span className="text-sm text-gray-500">Sin acceso a estanques</span>;
+  }
+
+  return (
+    <div className="max-w-64 space-y-1 whitespace-normal break-words">
+      <div className="flex flex-wrap gap-1">
+        {visiblePonds.map((pondId) => (
+          <span key={pondId} className="rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-800 ring-1 ring-blue-100">
+            {pondId}
+          </span>
+        ))}
+        {extraCount > 0 && (
+          <span className="rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 ring-1 ring-gray-200">
+            +{extraCount} mas
+          </span>
+        )}
+      </div>
+      {sourceLabel && <p className="text-xs leading-snug text-gray-500">{sourceLabel}</p>}
+    </div>
+  );
+}
 
 export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -60,7 +106,14 @@ export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
     const term = query.trim().toLowerCase();
     if (!term) return users;
     return users.filter((user) =>
-      [user.name, user.email, user.role, user.invite_status, ...user.pond_assignments.map(assignmentLabel)]
+      [
+        user.name,
+        user.email,
+        user.role,
+        user.invite_status,
+        ...user.pond_assignments.map(assignmentLabel),
+        ...user.effective_ponds.map((pond: AdminEffectivePond) => `${pond.pond_id} ${pond.pond_name ?? ""} ${pond.access_source}`),
+      ]
         .join(" ")
         .toLowerCase()
         .includes(term)
@@ -172,18 +225,13 @@ export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
                           </span>
                         </td>
                         <td className="px-4 py-3 text-gray-700">{inviteStatusLabel(user.invite_status)}</td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-3 min-w-56 max-w-72">
                           <button
                             type="button"
                             onClick={() => setExpandedUserId(expandedUserId === user.id ? null : user.id)}
-                            className="max-w-48 rounded-md bg-gray-100 px-2 py-1 text-left text-xs text-gray-700 hover:bg-gray-200"
+                            className="block w-full rounded-md px-1 py-1 text-left hover:bg-gray-50"
                           >
-                            {user.pond_assignments.length ? assignmentPondIds(user).join(", ") : "Sin asignaciones explicitas"}
-                            {user.effective_ponds.length > user.pond_assignments.length && (
-                              <span className="mt-1 block text-[11px] text-gray-500">
-                                Acceso efectivo: {user.effective_ponds.map((pond) => pond.pond_id).join(", ")}
-                              </span>
-                            )}
+                            <PondsCell user={user} />
                           </button>
                         </td>
                         <td className="px-4 py-3 text-gray-600">{formatDateTime(user.last_login_at)}</td>
