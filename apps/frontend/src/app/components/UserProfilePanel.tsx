@@ -16,7 +16,9 @@ type PondUI = { id: string; name: string; status?: string };
 
 const ROLE_LABEL: Record<string, string> = {
   admin: "Administrador",
+  owner: "Propietario",
   operator: "Operador",
+  technician: "Tecnico",
   observer: "Observador",
   supervisor: "Supervisor",
 };
@@ -104,7 +106,7 @@ export function UserProfilePanel({ isOpen, onClose, onLogout }: UserProfilePanel
 
       // 4) pinta profileData real
       setProfileData({
-        fullName: meResp.full_name ?? "",
+        fullName: meResp.full_name ?? meResp.name ?? "",
         role: ROLE_LABEL[meResp.role] ?? meResp.role ?? "Operador",
         organization: chosen ? (pondsUi.find((x) => x.id === chosen)?.name ?? "") : "",
         email: meResp.email ?? "",
@@ -161,7 +163,7 @@ export function UserProfilePanel({ isOpen, onClose, onLogout }: UserProfilePanel
 
   const handleChangePassword = () => {
     if (!canChangePassword) {
-      alert("Iniciaste sesión con Google. La contraseña se gestiona en tu cuenta de Google.");
+      alert("La gestion de contrasena estara disponible en la siguiente fase del backend.");
       return;
     }
     // Tu backend aún NO tiene endpoint de change password.
@@ -400,7 +402,7 @@ export function UserProfilePanel({ isOpen, onClose, onLogout }: UserProfilePanel
 
                 {!canChangePassword ? (
                   <div className="p-3 bg-gray-50 rounded-lg text-sm text-gray-700">
-                    Iniciaste sesión con <b>Google</b>. El cambio de contraseña se gestiona en tu cuenta de Google.
+                    La gestion de contrasena estara disponible en la siguiente fase del backend.
                   </div>
                 ) : (
                   <div className="space-y-3">
@@ -567,3 +569,4 @@ export function UserProfilePanel({ isOpen, onClose, onLogout }: UserProfilePanel
     </AnimatePresence>
   );
 }
+

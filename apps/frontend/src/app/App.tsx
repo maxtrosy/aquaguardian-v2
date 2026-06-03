@@ -14,9 +14,12 @@ import { SettingsTab } from "./components/SettingsTab";
 
 // ✅ Backend: sensores/estado (GET /edge/devices)
 import { getEdgeDevices } from "../services/pondService";
+import { clearAuth, isAuthenticated } from "../services/authService";
 
 function App() {
-  const [currentScreen, setCurrentScreen] = useState<"login" | "register" | "dashboard">("login");
+  const [currentScreen, setCurrentScreen] = useState<"login" | "register" | "dashboard">(
+    isAuthenticated() ? "dashboard" : "login"
+  );
   const [activeTab, setActiveTab] = useState("dashboard");
 
   const [isProfilePanelOpen, setIsProfilePanelOpen] = useState(false);
@@ -94,13 +97,23 @@ function App() {
     };
   }, [currentScreen]);
 
-  const handleLogin = () => setCurrentScreen("dashboard");
+  const handleLogin = () => {
+    setSelectedPond("");
+    setActiveTab("dashboard");
+    setCurrentScreen("dashboard");
+  };
   const handleRegister = () => setCurrentScreen("dashboard");
   const handleMenuItemClick = (itemId: string) => setActiveTab(itemId);
 
   const handleLogout = () => {
+    clearAuth();
     setIsProfilePanelOpen(false);
     setIsAlertsPanelOpen(false);
+    setSelectedPond("");
+    setSystemOnline(false);
+    setSensorsActive(0);
+    setSensorsTotal(0);
+    setActiveTab("dashboard");
     setCurrentScreen("login");
   };
 
@@ -119,7 +132,7 @@ function App() {
       case "pond-status":
         return <PondStatusTab pondId={selectedPond} />;
       case "edge-devices":
-        
+        return <DevicesTab />;
       case "settings":
         return <SettingsTab selectedPond={selectedPond} />;
       default:

@@ -1,16 +1,26 @@
 // src/services/api.ts
 import axios from "axios";
-import { getAuthToken } from "./authService";
+import { clearAuth, getAuthToken } from "./authService";
 
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL ?? "http://localhost:8000",
+  baseURL: import.meta.env.VITE_API_URL || "http://localhost:8000",
 });
 
 api.interceptors.request.use((config) => {
   const auth = getAuthToken();
   if (auth?.token) {
     config.headers = config.headers ?? {};
-    config.headers.Authorization = `${auth.tokenType || "Bearer"} ${auth.token}`;
+    config.headers.Authorization = `Bearer ${auth.token}`;
   }
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error?.response?.status === 401) {
+      clearAuth();
+    }
+    return Promise.reject(error);
+  }
+);

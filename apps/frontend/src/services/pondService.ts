@@ -1,154 +1,112 @@
 // src/services/pondService.ts
 import { api } from "./api";
-import { getAuthToken } from "./authService";
 
-/* =========================
-   AUTH HEADER (Bearer)
-========================= */
+export type PondStatus = "normal" | "warning" | "critical";
+export type Severity = "normal" | "low" | "medium" | "high";
+export type AlertStatus = "active" | "resolved";
+export type DeviceStatus = "online" | "offline";
 
-function authHeaders(): Record<string, string> {
-  const auth = getAuthToken();
-  if (!auth) return {};
-  return { Authorization: `${auth.tokenType} ${auth.token}` };
-}
+export type PondInfo = {
+  id: string;
+  pond_id: string;
+  name: string;
+  location: string;
+  status: PondStatus;
+  last_update: string;
+  last_measurement?: string | null;
+  system_state?: string;
+  operational_status?: "active" | "inactive";
+};
 
-/* =========================
-   PONDS / STATUS / HISTORY
-========================= */
-
-export type StatusResponse = {
+export type Measurement = {
+  id: string;
   pond_id: string;
   timestamp: string;
+  created_at: string;
   temperature: number;
   ph: number;
   oxygen: number;
+  dissolved_oxygen: number;
   turbidity: number;
-  nitrite?: number | null;
-  ammonia?: number | null;
-
+  nitrite: number;
+  ammonia: number;
+  score: number;
   anomaly_score: number;
   threshold: number;
   is_anomaly: boolean;
+  severity: Severity;
+  status: PondStatus;
   model_version: string;
-  severity: string;
-  system_state: string;
-
-  risk_level: string;
+  system_state?: string;
+  risk_level?: string;
   risk_value?: number | null;
   risk_confidence?: number | null;
-
-  alert_level: string;
-  risk_score: number;
-  alert_reason: string;
-  recommendations: string[];
-  recommendation_priority: string;
-
-  // opcionales (si backend los manda)
-  scenario?: string | null;
-  phase?: string | null;
-};
-
-export type HistoryRow = {
-  timestamp: string;
-  temperature: number;
-  ph: number;
-  oxygen: number;
-  turbidity: number;
-  nitrite?: number | null;
-  ammonia?: number | null;
+  alert_level?: string;
+  risk_score?: number;
+  alert_reason?: string;
+  recommendations?: string[];
+  recommendation_priority?: string;
   hour_sin?: number;
   hour_cos?: number;
 };
 
+export type StatusResponse = Measurement &
+  PondInfo & {
+    recommendations: string[];
+    alert_reason: string;
+    alert_level: string;
+    risk_level: string;
+    risk_score: number;
+    recommendation_priority: string;
+    scenario?: string | null;
+    phase?: string | null;
+  };
+
+export type HistoryRow = Measurement;
+
 export type AlertRow = {
-  timestamp: string;
-  severity: string;
-  anomaly_score?: number;
-};
-
-export type PondInfo = {
+  id: string;
   pond_id: string;
-  last_measurement?: string | null;
-  status: "active" | "inactive";
+  title: string;
+  message: string;
+  severity: Severity;
+  status: AlertStatus;
+  resolved: boolean;
+  created_at: string;
+  timestamp: string;
+  recommendations: string[];
+  anomaly_score?: number;
+  score?: number;
 };
 
-// ✅ Tipar retornos explícitos
-export async function getPonds(): Promise<PondInfo[]> {
-  const { data } = await api.get<PondInfo[]>("/ponds", {
-    headers: authHeaders(),
-  });
-  return Array.isArray(data) ? data : [];
-}
-
-export async function getPondStatus(pondId: string): Promise<StatusResponse> {
-  const { data } = await api.get<StatusResponse>(
-    `/status/${encodeURIComponent(pondId)}`,
-    { headers: authHeaders() }
-  );
-  return data;
-}
-
-// ✅ Limitar limit (evita pedir 100000 por error)
-export async function getPondHistory(
-  pondId: string,
-  limit = 100
-): Promise<HistoryRow[]> {
-  const safeLimit = Math.max(1, Math.min(limit, 1000));
-  const { data } = await api.get<HistoryRow[]>(
-    `/history/${encodeURIComponent(pondId)}`,
-    {
-      params: { limit: safeLimit },
-      headers: authHeaders(),
-    }
-  );
-  return Array.isArray(data) ? data : [];
-}
-
-export async function getPondAlerts(
-  pondId: string,
-  limit = 50
-): Promise<AlertRow[]> {
-  const safeLimit = Math.max(1, Math.min(limit, 500));
-  const { data } = await api.get<AlertRow[]>(
-    `/alerts/${encodeURIComponent(pondId)}`,
-    {
-      params: { limit: safeLimit },
-      headers: authHeaders(),
-    }
-  );
-  return Array.isArray(data) ? data : [];
-}
-
-/* =========================
-        EDGE DEVICES
-========================= */
-
-export type EdgeDeviceListItem = {
+export type Device = {
+  id: string;
   device_id: string;
-  pond_id?: string | null; // "alpha"
+  pond_id: string;
   name: string;
-  device_kind: string;
+  status: DeviceStatus;
+  last_seen: string;
+  battery: number;
   battery_percent?: number | null;
   is_online: boolean;
-};
-
-export type EdgeDeviceDetail = EdgeDeviceListItem & {
+  device_kind: string;
   hardware?: string | null;
   firmware?: string | null;
   location?: string | null;
   notes?: string | null;
-
   last_sync_at?: string | null;
   last_seen_at?: string | null;
-
   ai_system_state?: string | null;
   ai_risk_level?: string | null;
   ai_risk_value?: number | null;
   ai_confidence?: number | null;
 };
 
+export type EdgeDeviceListItem = Device;
+export type EdgeDeviceDetail = Device;
+
 export type EdgeDeviceHistoryRow = {
-  ts: string; // viene como "ts" en edge_device_status_history
+  ts: string;
   battery_percent?: number | null;
   is_online?: boolean | null;
   ai_system_state?: string | null;
@@ -156,43 +114,6 @@ export type EdgeDeviceHistoryRow = {
   ai_risk_value?: number | null;
   ai_confidence?: number | null;
 };
-
-// ✅ Lista (GET /edge/devices)
-export async function getEdgeDevices(): Promise<EdgeDeviceListItem[]> {
-  const { data } = await api.get<EdgeDeviceListItem[]>("/edge/devices", {
-    headers: authHeaders(),
-  });
-  return Array.isArray(data) ? data : [];
-}
-
-// ✅ Detalle (GET /edge/devices/{device_id})
-export async function getEdgeDevice(deviceId: string): Promise<EdgeDeviceDetail> {
-  const { data } = await api.get<EdgeDeviceDetail>(
-    `/edge/devices/${encodeURIComponent(deviceId)}`,
-    { headers: authHeaders() }
-  );
-  return data;
-}
-
-// ✅ Historial (GET /edge/devices/{device_id}/history?limit=...)
-export async function getEdgeDeviceHistory(
-  deviceId: string,
-  limit = 200
-): Promise<EdgeDeviceHistoryRow[]> {
-  const safeLimit = Math.max(1, Math.min(limit, 1000));
-  const { data } = await api.get<EdgeDeviceHistoryRow[]>(
-    `/edge/devices/${encodeURIComponent(deviceId)}/history`,
-    {
-      params: { limit: safeLimit },
-      headers: authHeaders(),
-    }
-  );
-  return Array.isArray(data) ? data : [];
-}
-
-/* =========================
-          SETTINGS
-========================= */
 
 export type ThresholdsConfig = {
   phMin: number;
@@ -204,7 +125,7 @@ export type ThresholdsConfig = {
 };
 
 export type AIConfig = {
-  inferenceFrequency: number; // minutes
+  inferenceFrequency: number;
 };
 
 export type NotificationConfig = {
@@ -221,70 +142,168 @@ export type SettingsPayload = {
 export type SettingsResponse = SettingsPayload & {
   pond_id: string;
   updated_at: string;
+  ph_min?: number;
+  ph_max?: number;
+  temperature_min?: number;
+  temperature_max?: number;
+  oxygen_min?: number;
+  turbidity_max?: number;
+  ammonia_max?: number;
+  nitrite_max?: number;
 };
 
-// ✅ GET /settings/{pond_id}
-export async function getPondSettings(pondId: string): Promise<SettingsResponse> {
-  const { data } = await api.get<SettingsResponse>(
-    `/settings/${encodeURIComponent(pondId)}`,
-    { headers: authHeaders() }
-  );
-  return data;
-}
-
-// ✅ PUT /settings/{pond_id}
-export async function savePondSettings(
-  pondId: string,
-  payload: SettingsPayload
-): Promise<SettingsResponse> {
-  const { data } = await api.put<SettingsResponse>(
-    `/settings/${encodeURIComponent(pondId)}`,
-    payload,
-    { headers: authHeaders() }
-  );
-  return data;
-}
-
-/* =========================
-          PONDS CRUD
-========================= */
-
-// Opcional: si en backend manejas status "active"/"inactive",
-// aquí mapeamos un boolean sencillo para el form.
 export type PondCreateInput = {
   pond_id: string;
-  status?: "active" | "inactive";
-  // si luego agregas más campos (name, location, etc.), los pones aquí
+  name?: string;
+  location?: string;
+  status?: "active" | "inactive" | PondStatus;
 };
 
 export type PondUpdateInput = Partial<Omit<PondCreateInput, "pond_id">>;
 
-// ✅ POST /ponds
+export type MeasurementCreateInput = {
+  pond_id: string;
+  temperature: number;
+  ph: number;
+  oxygen?: number;
+  dissolved_oxygen?: number;
+  turbidity: number;
+  nitrite?: number;
+  ammonia?: number;
+};
+
+export type MeasurementCreateResponse = {
+  measurement: Measurement;
+  analysis: {
+    score: number;
+    anomaly_score: number;
+    threshold: number;
+    is_anomaly: boolean;
+    severity: Severity;
+    status: PondStatus;
+    messages: string[];
+    recommendations: string[];
+    model_version: string;
+  };
+  alert: AlertRow | null;
+};
+
+export async function getPonds(): Promise<PondInfo[]> {
+  const { data } = await api.get<PondInfo[]>("/ponds");
+  return Array.isArray(data) ? data : [];
+}
+
 export async function createPond(payload: PondCreateInput): Promise<PondInfo> {
-  const { data } = await api.post<PondInfo>("/ponds", payload, {
-    headers: authHeaders(),
-  });
+  const { data } = await api.post<PondInfo>("/ponds", payload);
   return data;
 }
 
-// ✅ PUT /ponds/{pond_id}
-export async function updatePond(
-  pondId: string,
-  payload: PondUpdateInput
-): Promise<PondInfo> {
-  const { data } = await api.put<PondInfo>(
-    `/ponds/${encodeURIComponent(pondId)}`,
-    payload,
-    { headers: authHeaders() }
-  );
+export async function getPond(pondId: string): Promise<PondInfo> {
+  const { data } = await api.get<PondInfo>(`/ponds/${encodeURIComponent(pondId)}`);
   return data;
 }
 
-// ✅ DELETE /ponds/{pond_id}
+export async function updatePond(pondId: string, payload: PondUpdateInput): Promise<PondInfo> {
+  const { data } = await api.put<PondInfo>(`/ponds/${encodeURIComponent(pondId)}`, payload);
+  return data;
+}
+
 export async function deletePond(pondId: string): Promise<{ ok: true }> {
-  const { data } = await api.delete<{ ok: true }>(
-    `/ponds/${encodeURIComponent(pondId)}`,
-    { headers: authHeaders() }
-  );
+  const { data } = await api.delete<{ ok: true }>(`/ponds/${encodeURIComponent(pondId)}`);
   return data;
 }
+
+export async function getPondStatus(pondId: string): Promise<StatusResponse> {
+  const { data } = await api.get<StatusResponse>(`/status/${encodeURIComponent(pondId)}`);
+  return data;
+}
+
+export async function getAllStatuses(): Promise<StatusResponse[]> {
+  const { data } = await api.get<StatusResponse[]>("/status");
+  return Array.isArray(data) ? data : [];
+}
+
+export async function getPondHistory(pondId: string, limit = 100): Promise<HistoryRow[]> {
+  const safeLimit = Math.max(1, Math.min(limit, 1000));
+  const { data } = await api.get<HistoryRow[]>(`/history/${encodeURIComponent(pondId)}`, {
+    params: { limit: safeLimit },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function createMeasurement(payload: MeasurementCreateInput): Promise<MeasurementCreateResponse> {
+  const { data } = await api.post<MeasurementCreateResponse>("/measurements", payload);
+  return data;
+}
+
+export async function createData(payload: MeasurementCreateInput): Promise<MeasurementCreateResponse> {
+  const { data } = await api.post<MeasurementCreateResponse>("/data", payload);
+  return data;
+}
+
+export async function getAlerts(limit = 200): Promise<AlertRow[]> {
+  const safeLimit = Math.max(1, Math.min(limit, 500));
+  const { data } = await api.get<AlertRow[]>("/alerts", { params: { limit: safeLimit } });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function getAlertsByPond(pondId: string, limit = 50): Promise<AlertRow[]> {
+  const safeLimit = Math.max(1, Math.min(limit, 500));
+  const { data } = await api.get<AlertRow[]>(`/alerts/${encodeURIComponent(pondId)}`, {
+    params: { limit: safeLimit },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function resolveAlert(alertId: string): Promise<AlertRow> {
+  const { data } = await api.patch<AlertRow>(`/alerts/${encodeURIComponent(alertId)}/resolve`);
+  return data;
+}
+
+export async function getDevices(): Promise<Device[]> {
+  const { data } = await api.get<Device[]>("/edge/devices");
+  return Array.isArray(data) ? data : [];
+}
+
+export async function getEdgeDevice(deviceId: string): Promise<EdgeDeviceDetail> {
+  const { data } = await api.get<EdgeDeviceDetail>(`/edge/devices/${encodeURIComponent(deviceId)}`);
+  return data;
+}
+
+export async function getEdgeDeviceHistory(deviceId: string, limit = 200): Promise<EdgeDeviceHistoryRow[]> {
+  const safeLimit = Math.max(1, Math.min(limit, 1000));
+  const { data } = await api.get<EdgeDeviceHistoryRow[]>(`/edge/devices/${encodeURIComponent(deviceId)}/history`, {
+    params: { limit: safeLimit },
+  });
+  return Array.isArray(data) ? data : [];
+}
+
+export async function getSettings(pondId: string): Promise<SettingsResponse> {
+  const { data } = await api.get<SettingsResponse>(`/settings/${encodeURIComponent(pondId)}`);
+  return data;
+}
+
+export async function updateSettings(pondId: string, payload: SettingsPayload): Promise<SettingsResponse> {
+  const { data } = await api.put<SettingsResponse>(`/settings/${encodeURIComponent(pondId)}`, payload);
+  return data;
+}
+
+export async function getMlStatus() {
+  const { data } = await api.get("/ml/status");
+  return data;
+}
+
+export async function getMlMetadata() {
+  const { data } = await api.get("/ml/metadata");
+  return data;
+}
+
+export async function analyzeAnomaly(payload: MeasurementCreateInput) {
+  const { data } = await api.post("/ml/anomaly", payload);
+  return data;
+}
+
+export const getPondAlerts = getAlertsByPond;
+export const getEdgeDevices = getDevices;
+export const getPondSettings = getSettings;
+export const savePondSettings = updateSettings;
