@@ -42,8 +42,8 @@ def measurement_to_dict(row: Measurement) -> Dict[str, Any]:
     }
 
 
-def list_history(db: Session, user_id: str, pond_id: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
-    if not get_pond_by_id(db, user_id, pond_id):
+def list_history(db: Session, user_id: str, pond_id: str, limit: Optional[int] = None, is_admin: bool = False) -> List[Dict[str, Any]]:
+    if not get_pond_by_id(db, user_id, pond_id, is_admin=is_admin):
         return []
     query = db.query(Measurement).filter(Measurement.pond_id == pond_id).order_by(Measurement.timestamp.asc())
     rows = query.all()
@@ -52,8 +52,8 @@ def list_history(db: Session, user_id: str, pond_id: str, limit: Optional[int] =
     return [measurement_to_dict(row) for row in rows]
 
 
-def latest_measurement(db: Session, user_id: str, pond_id: str) -> Optional[Dict[str, Any]]:
-    if not get_pond_by_id(db, user_id, pond_id):
+def latest_measurement(db: Session, user_id: str, pond_id: str, is_admin: bool = False) -> Optional[Dict[str, Any]]:
+    if not get_pond_by_id(db, user_id, pond_id, is_admin=is_admin):
         return None
     row = (
         db.query(Measurement)

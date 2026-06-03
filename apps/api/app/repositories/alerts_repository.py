@@ -31,8 +31,11 @@ def list_alerts_by_user(db: Session, user_id: str, limit: Optional[int] = None) 
     return [alert_to_dict(row) for row in rows]
 
 
-def list_alerts_by_pond(db: Session, user_id: str, pond_id: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
-    query = db.query(Alert).filter(Alert.user_id == user_id, Alert.pond_id == pond_id).order_by(Alert.timestamp.desc())
+def list_alerts_by_pond(db: Session, user_id: str, pond_id: str, limit: Optional[int] = None, is_admin: bool = False) -> List[Dict[str, Any]]:
+    if is_admin:
+        query = db.query(Alert).filter(Alert.pond_id == pond_id).order_by(Alert.timestamp.desc())
+    else:
+        query = db.query(Alert).filter(Alert.user_id == user_id, Alert.pond_id == pond_id).order_by(Alert.timestamp.desc())
     rows = query.limit(limit).all() if limit else query.all()
     return [alert_to_dict(row) for row in rows]
 

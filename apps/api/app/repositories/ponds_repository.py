@@ -32,7 +32,9 @@ def list_ponds_by_user(db: Session, user_id: str) -> List[Dict[str, Any]]:
     return [pond_to_dict(row) for row in rows]
 
 
-def get_pond_by_id(db: Session, user_id: str, pond_id: str) -> Optional[Pond]:
+def get_pond_by_id(db: Session, user_id: str, pond_id: str, is_admin: bool = False) -> Optional[Pond]:
+    if is_admin:
+        return db.query(Pond).filter(Pond.pond_id == pond_id).first()
     return db.query(Pond).filter(Pond.user_id == user_id, Pond.pond_id == pond_id).first()
 
 
@@ -54,8 +56,8 @@ def create_pond(db: Session, user_id: str, payload: Any) -> Dict[str, Any]:
     return pond_to_dict(pond)
 
 
-def update_pond_status(db: Session, user_id: str, pond_id: str, status: str, last_update: datetime) -> Optional[Dict[str, Any]]:
-    pond = get_pond_by_id(db, user_id, pond_id)
+def update_pond_status(db: Session, user_id: str, pond_id: str, status: str, last_update: datetime, is_admin: bool = False) -> Optional[Dict[str, Any]]:
+    pond = get_pond_by_id(db, user_id, pond_id, is_admin=is_admin)
     if not pond:
         return None
     pond.status = status
@@ -66,8 +68,8 @@ def update_pond_status(db: Session, user_id: str, pond_id: str, status: str, las
     return pond_to_dict(pond)
 
 
-def update_pond(db: Session, user_id: str, pond_id: str, payload: Any) -> Optional[Dict[str, Any]]:
-    pond = get_pond_by_id(db, user_id, pond_id)
+def update_pond(db: Session, user_id: str, pond_id: str, payload: Any, is_admin: bool = False) -> Optional[Dict[str, Any]]:
+    pond = get_pond_by_id(db, user_id, pond_id, is_admin=is_admin)
     if not pond:
         return None
     data = payload.model_dump(exclude_unset=True) if hasattr(payload, "model_dump") else payload.dict(exclude_unset=True)
@@ -81,8 +83,8 @@ def update_pond(db: Session, user_id: str, pond_id: str, payload: Any) -> Option
     return pond_to_dict(pond)
 
 
-def delete_pond(db: Session, user_id: str, pond_id: str) -> bool:
-    pond = get_pond_by_id(db, user_id, pond_id)
+def delete_pond(db: Session, user_id: str, pond_id: str, is_admin: bool = False) -> bool:
+    pond = get_pond_by_id(db, user_id, pond_id, is_admin=is_admin)
     if not pond:
         return False
     db.delete(pond)
