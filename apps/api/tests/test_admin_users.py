@@ -28,6 +28,73 @@ def test_admin_can_create_user_and_generates_invite_token(client, admin_headers)
     assert data["invite_token"]
 
 
+def test_create_user_calls_invitation_email(client, admin_headers, monkeypatch):
+    calls = []
+
+    def fake_send(email, name, url):
+        calls.append((email, name, url))
+
+    monkeypatch.setattr(admin_service.email_service, "send_invitation_email", fake_send)
+    response = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "mailcheck@example.com", "name": "Mail Check", "role": "viewer"},
+    )
+
+    assert response.status_code == 200
+    assert calls
+    assert calls[0][0] == "mailcheck@example.com"
+    assert "/accept-invite?token=" in calls[0][2]
+
+
+def test_resend_invite_calls_invitation_email(client, admin_headers, monkeypatch):
+    calls = []
+    monkeypatch.setattr(admin_service.email_service, "send_invitation_email", lambda email, name, url: calls.append((email, name, url)))
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "resendinvite@example.com", "name": "Resend Invite", "role": "viewer"},
+    ).json()
+    calls.clear()
+
+    response = client.post(f"/admin/users/{created['id']}/resend-invite", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert calls
+    assert calls[0][0] == "resendinvite@example.com"
+
+
+def test_force_password_reset_calls_reset_email(client, admin_headers, monkeypatch):
+    calls = []
+    monkeypatch.setattr(admin_service.email_service, "send_password_reset_email", lambda email, name, url: calls.append((email, name, url)))
+    created = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "forcereset@example.com", "name": "Force Reset", "role": "viewer"},
+    ).json()
+
+    response = client.post(f"/admin/users/{created['id']}/force-password-reset", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert calls
+    assert calls[0][0] == "forcereset@example.com"
+
+
+def test_create_user_email_failure_returns_503(client, admin_headers, monkeypatch):
+    def fail(*args, **kwargs):
+        raise RuntimeError("Failed to send email with Resend")
+
+    monkeypatch.setattr(admin_service.email_service, "send_invitation_email", fail)
+    response = client.post(
+        "/admin/users",
+        headers=admin_headers,
+        json={"email": "emailfail@example.com", "name": "Email Fail", "role": "viewer"},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Failed to send email with Resend"
+
+
 def test_accept_invite_sets_password_and_activates_user(client, admin_headers):
     created = client.post(
         "/admin/users",

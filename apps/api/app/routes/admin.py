@@ -69,7 +69,10 @@ def activate_user(user_id: str, current_user: CurrentUser = Depends(require_admi
 
 @router.post("/users/{user_id}/resend-invite", summary="Admin: resend invitation")
 def resend_invite(user_id: str, current_user: CurrentUser = Depends(require_admin), db: Optional[Session] = Depends(get_db)):
-    result = admin_service.create_token_for_user(db, current_user.id, user_id, "invite")
+    try:
+        result = admin_service.create_token_for_user(db, current_user.id, user_id, "invite")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     if not result:
         raise HTTPException(status_code=404, detail="User not found")
     return result
@@ -77,7 +80,10 @@ def resend_invite(user_id: str, current_user: CurrentUser = Depends(require_admi
 
 @router.post("/users/{user_id}/force-password-reset", summary="Admin: force password reset")
 def force_password_reset(user_id: str, current_user: CurrentUser = Depends(require_admin), db: Optional[Session] = Depends(get_db)):
-    result = admin_service.create_token_for_user(db, current_user.id, user_id, "password_reset")
+    try:
+        result = admin_service.create_token_for_user(db, current_user.id, user_id, "password_reset")
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
     if not result:
         raise HTTPException(status_code=404, detail="User not found")
     return result

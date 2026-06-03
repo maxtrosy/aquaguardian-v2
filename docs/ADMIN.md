@@ -46,6 +46,14 @@ viewer     assigned ponds, read-only
 
 ```text
 FRONTEND_URL=https://aquaguardian-v2.vercel.app
+EMAIL_PROVIDER=resend
+RESEND_API_KEY=
+RESEND_EMAIL_FROM=AquaGuardian <noreply@your-domain.com>
+```
+
+SMTP is also supported:
+
+```text
 EMAIL_PROVIDER=smtp
 SMTP_HOST=
 SMTP_PORT=587
@@ -55,4 +63,4 @@ EMAIL_FROM=
 ```
 
 In development, if no email provider is configured, invitation and reset links are logged.
-In production, email-dependent endpoints return a clear error if email is not configured.
+In production, email-dependent endpoints return a clear error if email is not configured or the provider fails.

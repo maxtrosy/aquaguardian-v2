@@ -45,6 +45,8 @@ class Settings:
     smtp_user: str = os.getenv("SMTP_USER", "").strip()
     smtp_password: str = os.getenv("SMTP_PASSWORD", "").strip()
     email_from: str = os.getenv("EMAIL_FROM", "").strip()
+    resend_api_key: str = os.getenv("RESEND_API_KEY", "").strip()
+    resend_email_from: str = os.getenv("RESEND_EMAIL_FROM", os.getenv("EMAIL_FROM", "")).strip()
 
     insecure_jwt_secrets = {
         "",
