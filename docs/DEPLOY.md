@@ -197,3 +197,47 @@ Production auth smoke test:
 cd apps/api
 .\scripts\smoke_auth_security.ps1 -BaseUrl https://aquaguardian-api-cz91.onrender.com
 ```
+
+## One-off Pond ID Normalization
+
+Production data created before the current demo IDs may still contain legacy pond IDs. Run this once after confirming `DATABASE_URL` points to Neon:
+
+```text
+finca-pond-001 -> pond-004
+finca-pond-002 -> pond-005
+tech-pond-001 -> pond-006
+```
+
+Dry run:
+
+```bash
+cd apps/api
+python scripts/normalize_production_pond_ids.py --dry-run
+```
+
+Apply:
+
+```bash
+cd apps/api
+python scripts/normalize_production_pond_ids.py --apply
+```
+
+The script is idempotent, uses one transaction, refuses to overwrite existing target ponds, updates all public tables with a `pond_id` column, and rolls back on failure. It can be run from Render Shell or locally with the same `DATABASE_URL`.
+
+After applying, verify as admin:
+
+```powershell
+$API="https://aquaguardian-api-cz91.onrender.com"
+Invoke-WebRequest "$API/ponds" -Headers @{ Authorization = "Bearer TU_TOKEN" }
+```
+
+Expected IDs:
+
+```text
+pond-001
+pond-002
+pond-003
+pond-004
+pond-005
+pond-006
+```

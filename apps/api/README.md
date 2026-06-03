@@ -196,6 +196,13 @@ cd apps/api
 .\scripts\smoke_auth_security.ps1 -BaseUrl http://localhost:8000
 ```
 
+Production pond ID normalization dry run:
+
+```powershell
+cd apps/api
+python scripts/normalize_production_pond_ids.py --dry-run
+```
+
 The suite covers health/version, auth, pond scoping, measurement ingestion, alert resolution, devices, settings, ML anomaly analysis, multi-user isolation, and the PyTorch fallback path. Tests do not require torch or artifacts to pass.
 
 ## Solución de problemas comunes
