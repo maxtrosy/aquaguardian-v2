@@ -8,7 +8,8 @@ import { canResolveAlert } from "../../utils/permissions";
 import { dateToMillis, formatDateTime } from "../../utils/date";
 
 interface Alert {
-  id: string;
+  id: string;        // local compound ID used as React key
+  realId: string;    // real backend alert_id used for API calls
   type: string;
   severity: "critical" | "warning" | "info";
   timestamp: string;
@@ -59,8 +60,9 @@ export function AlertsTab({ pondId }: { pondId: string }) {
   const [loading, setLoading] = useState(false);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
-  // ✅ estado local (no hay endpoint de resolve en tu servicio actual)
-  const [resolvedIds, setResolvedIds] = useState<Set<string>>(() => new Set());
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [resolvingIds, setResolvingIds] = useState<Set<string>>(() => new Set());
+  const [resolveError, setResolveError] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -92,10 +94,11 @@ export function AlertsTab({ pondId }: { pondId: string }) {
         const mapped: Alert[] = sorted.map((row, idx) => {
           const id = makeId(row, idx);
           const severity = mapSeverity(row.severity);
-          const status: Alert["status"] = resolvedIds.has(id) ? "resolved" : "pending";
+          const status: Alert["status"] = row.resolved ? "resolved" : "pending";
 
           return {
             id,
+            realId: row.id ?? id,
             type: buildType(row.severity),
             severity,
             timestamp: formatDateTime(row.timestamp),
@@ -127,7 +130,7 @@ export function AlertsTab({ pondId }: { pondId: string }) {
       alive = false;
       if (t) clearInterval(t);
     };
-  }, [pondId, resolvedIds]);
+  }, [pondId, refreshKey]);
 
   const severityColors = {
     critical: {
@@ -164,22 +167,30 @@ export function AlertsTab({ pondId }: { pondId: string }) {
     return alerts.filter((a) => a.status === filter);
   }, [alerts, filter]);
 
-  const handleResolve = async (alertId: string) => {
-    // Optimistic update
-    setResolvedIds((prev) => {
-      const next = new Set(prev);
-      next.add(alertId);
-      return next;
-    });
-    setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, status: "resolved" } : a)));
-    setSelectedAlert((prev) => (prev && prev.id === alertId ? { ...prev, status: "resolved" } : prev));
+  const handleResolve = async (alert: Alert) => {
+    if (resolvingIds.has(alert.id)) return;          // already in flight
+    setResolveError(null);
+    setResolvingIds((prev) => new Set(prev).add(alert.id));
 
-    // Call real backend endpoint
     try {
-      await resolveAlert(alertId);
-    } catch {
-      // 403 is handled globally by api.ts interceptor (shows access denied event)
-      // Revert optimistic update on unexpected errors
+      await resolveAlert(alert.realId);
+      // Success: refresh list from backend
+      setRefreshKey((k) => k + 1);
+      setSelectedAlert((prev) => (prev && prev.id === alert.id ? { ...prev, status: "resolved" } : prev));
+    } catch (e: any) {
+      const status = e?.response?.status;
+      if (status === 403) {
+        // 403 is dispatched globally by api.ts — no additional action needed here
+      } else {
+        const detail = e?.response?.data?.detail ?? e?.message ?? "No se pudo resolver la alerta.";
+        setResolveError(detail);
+      }
+    } finally {
+      setResolvingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(alert.id);
+        return next;
+      });
     }
   };
 
@@ -220,6 +231,13 @@ export function AlertsTab({ pondId }: { pondId: string }) {
             {loading ? "Cargando…" : pondId ? `Estanque: ${pondId}` : "Selecciona un estanque"}
           </div>
         </div>
+
+        {resolveError && (
+          <div className="bg-white rounded-xl p-3 border border-orange-200 text-sm text-orange-700 flex items-center justify-between">
+            <span>⚠️ {resolveError}</span>
+            <button onClick={() => setResolveError(null)} className="ml-2 text-orange-400 hover:text-orange-600">✕</button>
+          </div>
+        )}
 
         {errMsg && (
           <div className="bg-white rounded-xl p-4 border border-red-200 text-sm text-red-600">
@@ -293,13 +311,14 @@ export function AlertsTab({ pondId }: { pondId: string }) {
 
                     {alert.status === "pending" && canResolveAlert(currentUser) && (
                       <button
+                        disabled={resolvingIds.has(alert.id)}
                         onClick={(e) => {
                           e.stopPropagation();
-                          void handleResolve(alert.id);
+                          void handleResolve(alert);
                         }}
-                        className="px-3 py-1.5 bg-[#2ECC71] text-white rounded-lg hover:bg-[#27AE60] transition-colors text-sm"
+                        className="px-3 py-1.5 bg-[#2ECC71] text-white rounded-lg hover:bg-[#27AE60] transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        Resolver
+                        {resolvingIds.has(alert.id) ? "Resolviendo…" : "Resolver"}
                       </button>
                     )}
                   </div>
