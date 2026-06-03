@@ -13,18 +13,20 @@ class Settings:
     model_version: str = os.getenv("MODEL_VERSION", "rules-mvp-v1")
     database_url: str = os.getenv("DATABASE_URL", "").strip()
     use_database: bool = os.getenv("USE_DATABASE", "false").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "on",
+        "1", "true", "yes", "on",
     }
     use_ml_model: bool = os.getenv("USE_ML_MODEL", "false").strip().lower() in {
-        "1",
-        "true",
-        "yes",
-        "on",
+        "1", "true", "yes", "on",
     }
     ml_artifacts_dir: str = os.getenv("ML_ARTIFACTS_DIR", "app/ml/artifacts")
+
+    # JWT
+    jwt_secret_key: str = os.getenv("JWT_SECRET_KEY", "change-me-in-production")
+    jwt_algorithm: str = os.getenv("JWT_ALGORITHM", "HS256")
+    access_token_expire_minutes: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "120"))
+    allow_demo_login: bool = os.getenv("ALLOW_DEMO_LOGIN", "true").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
 
     @property
     def database_enabled(self) -> bool:

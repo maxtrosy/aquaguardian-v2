@@ -21,6 +21,12 @@ def pond_to_dict(pond: Pond) -> Dict[str, Any]:
     }
 
 
+def list_all_ponds(db: Session) -> List[Dict[str, Any]]:
+    """Admin-only: list all ponds regardless of owner."""
+    rows = db.query(Pond).order_by(Pond.pond_id.asc()).all()
+    return [pond_to_dict(row) for row in rows]
+
+
 def list_ponds_by_user(db: Session, user_id: str) -> List[Dict[str, Any]]:
     rows = db.query(Pond).filter(Pond.user_id == user_id).order_by(Pond.pond_id.asc()).all()
     return [pond_to_dict(row) for row in rows]

@@ -8,6 +8,9 @@ psycopg2-binary
 greenlet==3.1.1
 pytest
 httpx
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt==4.0.1
 torch
 numpy
 scikit-learn

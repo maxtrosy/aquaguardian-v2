@@ -17,8 +17,9 @@ type PondUI = { id: string; name: string; status?: string };
 const ROLE_LABEL: Record<string, string> = {
   admin: "Administrador",
   owner: "Propietario",
+  technician: "Técnico",
+  viewer: "Visualizador",
   operator: "Operador",
-  technician: "Tecnico",
   observer: "Observador",
   supervisor: "Supervisor",
 };

@@ -25,8 +25,10 @@ def storage_name() -> str:
     return "database" if settings.database_enabled else "in-memory"
 
 
-def list_ponds(user_id: str, db: Optional[Session] = None):
+def list_ponds(user_id: str, db: Optional[Session] = None, role: str = "owner"):
     if use_database(db):
+        if role == "admin":
+            return ponds_repository.list_all_ponds(db)
         return ponds_repository.list_ponds_by_user(db, user_id)
     return memory_ponds.list_ponds(user_id)
 

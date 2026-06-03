@@ -14,7 +14,7 @@ import { DevicesTab } from "./components/DevicesTab";
 import { SettingsTab } from "./components/SettingsTab";
 
 import { getEdgeDevices } from "../services/pondService";
-import { clearAuth, getAuthUser, isAuthenticated } from "../services/authService";
+import { clearAuth, getAuthUser, getMe, isAuthenticated, saveAuthUser } from "../services/authService";
 
 const TAB_TITLES: Record<string, string> = {
   dashboard: "Dashboard",
@@ -57,6 +57,21 @@ function App() {
     window.addEventListener("aquaguardian:auth-expired", handleExpired);
     return () => window.removeEventListener("aquaguardian:auth-expired", handleExpired);
   }, [handleLogout]);
+
+  // Validate existing token with /auth/me on app startup
+  useEffect(() => {
+    if (!isAuthenticated()) return;
+    getMe()
+      .then((user) => {
+        // Refresh stored user with latest data from backend
+        const rememberMe = Boolean(localStorage.getItem("aq_user"));
+        saveAuthUser(user, rememberMe);
+        setSessionKey(user.id);
+      })
+      .catch(() => {
+        // Token invalid or expired — auth interceptor handles 401 logout
+      });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     let alive = true;

@@ -53,7 +53,13 @@ CORS_ORIGINS=https://aquaguardian-v2.vercel.app,http://localhost:5173,http://127
 USE_DATABASE=true
 DATABASE_URL=postgresql://user:password@host.neon.tech/aquaguardian?sslmode=require
 USE_ML_MODEL=false
+JWT_SECRET_KEY=<generate with: python -c "import secrets; print(secrets.token_urlsafe(48))">
+JWT_ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=120
+ALLOW_DEMO_LOGIN=true
 ```
+
+Never commit `JWT_SECRET_KEY` to the repository. Set it only in Render's environment variables dashboard.
 
 Never commit `DATABASE_URL` to the repository. Set it only in Render's environment variables dashboard.
 

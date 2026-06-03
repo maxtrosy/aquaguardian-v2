@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { getAuthUser } from "../../services/authService";
+import { canCreatePond, canDeletePond } from "../../utils/permissions";
 import { motion } from "motion/react";
 import {
   Plus,
@@ -52,6 +54,8 @@ export function PondsManagerTab({
     if (!q) return ponds;
     return ponds.filter((p) => p.pond_id.toLowerCase().includes(q));
   }, [ponds, query]);
+
+  const currentUser = getAuthUser();
 
   const load = async () => {
     try {
@@ -168,14 +172,16 @@ export function PondsManagerTab({
             Recargar
           </button>
 
-          <button
-            type="button"
-            onClick={openCreate}
-            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo
-          </button>
+          {canCreatePond(currentUser) && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800"
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo
+            </button>
+          )}
         </div>
       </div>
 
@@ -251,14 +257,16 @@ export function PondsManagerTab({
                     Editar
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => void remove(p.pond_id)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-1 text-xs text-red-700 hover:bg-red-50"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    Eliminar
-                  </button>
+                  {canDeletePond(currentUser) && (
+                    <button
+                      type="button"
+                      onClick={() => void remove(p.pond_id)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-1 text-xs text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                      Eliminar
+                    </button>
+                  )}
                 </div>
               </div>
             );

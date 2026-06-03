@@ -197,3 +197,99 @@ cd apps/api
 $env:USE_ML_MODEL="true"
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
 ```
+
+---
+
+## Smoke tests backend producción (PowerShell)
+
+### A. Login admin producción
+
+```powershell
+$login = Invoke-RestMethod -Method Post `
+  -Uri "https://aquaguardian-api-cz91.onrender.com/auth/login" `
+  -ContentType "application/json" `
+  -Body '{"email":"admin@aquaguardian.com","password":"aquaguardian123"}'
+
+$headers = @{ Authorization = "Bearer $($login.auth.access_token)" }
+
+# Verificar usuario
+Invoke-RestMethod -Uri "https://aquaguardian-api-cz91.onrender.com/auth/me" -Headers $headers
+
+# Ver estanques
+Invoke-RestMethod -Uri "https://aquaguardian-api-cz91.onrender.com/ponds" -Headers $headers
+
+# Ver alertas
+Invoke-RestMethod -Uri "https://aquaguardian-api-cz91.onrender.com/alerts" -Headers $headers
+```
+
+### B. Login finca producción
+
+```powershell
+$login = Invoke-RestMethod -Method Post `
+  -Uri "https://aquaguardian-api-cz91.onrender.com/auth/login" `
+  -ContentType "application/json" `
+  -Body '{"email":"finca@aquaguardian.com","password":"finca12345"}'
+$headers = @{ Authorization = "Bearer $($login.auth.access_token)" }
+Invoke-RestMethod -Uri "https://aquaguardian-api-cz91.onrender.com/auth/me" -Headers $headers
+```
+
+### C. Login técnico producción
+
+```powershell
+$login = Invoke-RestMethod -Method Post `
+  -Uri "https://aquaguardian-api-cz91.onrender.com/auth/login" `
+  -ContentType "application/json" `
+  -Body '{"email":"tecnico@aquaguardian.com","password":"tecnico123"}'
+$headers = @{ Authorization = "Bearer $($login.auth.access_token)" }
+Invoke-RestMethod -Uri "https://aquaguardian-api-cz91.onrender.com/auth/me" -Headers $headers
+```
+
+### D. Token inválido → esperar 401
+
+```powershell
+try {
+  Invoke-RestMethod -Uri "https://aquaguardian-api-cz91.onrender.com/ponds" `
+    -Headers @{ Authorization = "Bearer token-invalido" }
+} catch {
+  Write-Host "Status: $($_.Exception.Response.StatusCode)"  # debe ser Unauthorized (401)
+}
+```
+
+### E. Acción no permitida → esperar 403
+
+```powershell
+# Finca (owner) intentando eliminar un estanque → 403
+$loginFinca = Invoke-RestMethod -Method Post `
+  -Uri "https://aquaguardian-api-cz91.onrender.com/auth/login" `
+  -ContentType "application/json" `
+  -Body '{"email":"finca@aquaguardian.com","password":"finca12345"}'
+$headersFinca = @{ Authorization = "Bearer $($loginFinca.auth.access_token)" }
+
+try {
+  Invoke-RestMethod -Method Delete `
+    -Uri "https://aquaguardian-api-cz91.onrender.com/ponds/finca-pond-001" `
+    -Headers $headersFinca
+} catch {
+  Write-Host "Status: $($_.Exception.Response.StatusCode)"  # debe ser Forbidden (403)
+}
+```
+
+---
+
+## Frontend role-aware (Fase 8)
+
+### Comportamiento por rol
+
+| Acción | admin | owner | technician | viewer |
+|---|---|---|---|---|
+| Ver estanques | ✅ todos | ✅ suyos | ✅ suyos | ✅ suyos |
+| Crear estanque | ✅ | ✅ | ✅ | ❌ oculto |
+| Eliminar estanque | ✅ | ❌ oculto | ❌ oculto | ❌ oculto |
+| Resolver alerta | ✅ | ✅ | ❌ oculto | ❌ oculto |
+
+### Manejo de errores HTTP
+
+- **401 Unauthorized** → logout automático + redirige a login + mensaje "Tu sesión expiró."
+- **403 Forbidden** → muestra mensaje "No tienes permisos..." sin cerrar sesión.
+
+El backend es la **autoridad final** en permisos. El frontend solo oculta botones para mejorar UX.

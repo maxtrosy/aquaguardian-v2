@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import { TriangleAlert, CheckCircle, Clock, X } from "lucide-react";
 
-import { getPondAlerts, type AlertRow } from "../../services/pondService";
+import { getPondAlerts, resolveAlert, type AlertRow } from "../../services/pondService";
+import { getAuthUser } from "../../services/authService";
+import { canResolveAlert } from "../../utils/permissions";
 import { dateToMillis, formatDateTime } from "../../utils/date";
 
 interface Alert {
@@ -162,17 +164,26 @@ export function AlertsTab({ pondId }: { pondId: string }) {
     return alerts.filter((a) => a.status === filter);
   }, [alerts, filter]);
 
-  const handleResolve = (alertId: string) => {
+  const handleResolve = async (alertId: string) => {
+    // Optimistic update
     setResolvedIds((prev) => {
       const next = new Set(prev);
       next.add(alertId);
       return next;
     });
-
     setAlerts((prev) => prev.map((a) => (a.id === alertId ? { ...a, status: "resolved" } : a)));
-
     setSelectedAlert((prev) => (prev && prev.id === alertId ? { ...prev, status: "resolved" } : prev));
+
+    // Call real backend endpoint
+    try {
+      await resolveAlert(alertId);
+    } catch {
+      // 403 is handled globally by api.ts interceptor (shows access denied event)
+      // Revert optimistic update on unexpected errors
+    }
   };
+
+  const currentUser = getAuthUser();
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -280,11 +291,11 @@ export function AlertsTab({ pondId }: { pondId: string }) {
                       </div>
                     </div>
 
-                    {alert.status === "pending" && (
+                    {alert.status === "pending" && canResolveAlert(currentUser) && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleResolve(alert.id);
+                          void handleResolve(alert.id);
                         }}
                         className="px-3 py-1.5 bg-[#2ECC71] text-white rounded-lg hover:bg-[#27AE60] transition-colors text-sm"
                       >

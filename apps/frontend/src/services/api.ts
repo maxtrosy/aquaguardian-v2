@@ -18,9 +18,23 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error?.response?.status === 401) {
+    const status = error?.response?.status;
+    if (status === 401) {
       clearAuth();
       window.dispatchEvent(new Event("aquaguardian:auth-expired"));
+    }
+    if (status === 403) {
+      // Dispatch event so components can show AccessDeniedMessage.
+      // Do NOT auto-logout — the user is authenticated but lacks permission.
+      window.dispatchEvent(
+        new CustomEvent("aquaguardian:access-denied", {
+          detail: {
+            message:
+              error?.response?.data?.detail ??
+              "No tienes permisos para realizar esta acción.",
+          },
+        })
+      );
     }
     return Promise.reject(error);
   }
