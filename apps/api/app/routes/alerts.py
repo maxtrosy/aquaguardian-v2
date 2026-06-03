@@ -3,6 +3,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.core.permissions import require_write_access
 from app.db.session import get_db
 from app.routes.deps import get_current_user_id, get_current_user, CurrentUser
 from app.services import data_service
@@ -33,8 +34,8 @@ def alerts_by_pond(
 
 
 @router.patch("/alerts/{alert_id}/resolve", summary="Resolve alert")
-def alerts_resolve(alert_id: str, user_id: str = Depends(get_current_user_id), db: Optional[Session] = Depends(get_db)):
-    alert = data_service.resolve_alert(user_id, alert_id, db=db)
+def alerts_resolve(alert_id: str, current_user: CurrentUser = Depends(require_write_access), db: Optional[Session] = Depends(get_db)):
+    alert = data_service.resolve_alert(current_user.id, alert_id, db=db)
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     return alert

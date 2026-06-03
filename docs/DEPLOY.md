@@ -56,10 +56,12 @@ USE_ML_MODEL=false
 JWT_SECRET_KEY=<generate with: python -c "import secrets; print(secrets.token_urlsafe(48))">
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=120
-ALLOW_DEMO_LOGIN=true
+ALLOW_DEMO_LOGIN=false
 ```
 
 Never commit `JWT_SECRET_KEY` to the repository. Set it only in Render's environment variables dashboard.
+The API fails at startup in production if `JWT_SECRET_KEY` is empty or a known placeholder like `change-me-in-production`, `dev-secret` or `secret`.
+Set `ALLOW_DEMO_LOGIN=false` in production so legacy demo tokens such as `dev-token-dev-admin` are not accepted.
 
 Never commit `DATABASE_URL` to the repository. Set it only in Render's environment variables dashboard.
 
@@ -188,3 +190,10 @@ DATABASE_URL=postgresql://...
 ```
 
 Debug endpoints are not registered in production, so `/debug/current-user` and `/debug/store-summary` should not be available on Render.
+
+Production auth smoke test:
+
+```powershell
+cd apps/api
+.\scripts\smoke_auth_security.ps1 -BaseUrl https://aquaguardian-api-cz91.onrender.com
+```

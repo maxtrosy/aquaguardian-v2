@@ -39,6 +39,19 @@ class Settings:
         "1", "true", "yes", "on",
     }
 
+    insecure_jwt_secrets = {
+        "",
+        "change-me-in-production",
+        "dev-secret",
+        "secret",
+        "changeme",
+        "password",
+    }
+
+    def __init__(self) -> None:
+        if self.environment == "production" and self.jwt_secret_key.strip() in self.insecure_jwt_secrets:
+            raise RuntimeError("JWT_SECRET_KEY must be configured securely in production")
+
     @property
     def database_enabled(self) -> bool:
         return self.use_database and bool(self.database_url)
