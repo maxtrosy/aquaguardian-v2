@@ -1,4 +1,5 @@
 from typing import Optional
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -10,6 +11,7 @@ from app.services import data_service
 
 
 router = APIRouter(tags=["Measurements"])
+logger = logging.getLogger("app.routes.measurements")
 
 
 @router.post("/measurements", summary="Create water quality measurement")
@@ -17,7 +19,10 @@ def measurements_create(payload: MeasurementCreate, user_id: str = Depends(get_c
     if not data_service.pond_exists(user_id, payload.pond_id, db=db):
         raise HTTPException(status_code=404, detail="Pond not found")
     try:
-        return data_service.create_measurement(user_id, payload, db=db)
+        result = data_service.create_measurement(user_id, payload, db=db)
+        severity = result.get("analysis", {}).get("severity")
+        logger.info("measurement created user_id=%s pond_id=%s severity=%s", user_id, payload.pond_id, severity)
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 

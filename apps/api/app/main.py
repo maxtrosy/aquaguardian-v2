@@ -1,9 +1,12 @@
 from datetime import datetime
+from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
 
 from app.core.config import settings
 from app.core.cors import configure_cors
+from app.core.logging import configure_logging
 from app.routes import alerts, auth, debug, devices, measurements, ml, ponds, settings as settings_routes
 from app.services import data_service
 from app.services.demo_store import seed_demo_data
@@ -22,13 +25,28 @@ tags_metadata = [
 ]
 
 
+configure_logging()
+logger = logging.getLogger("app.main")
 seed_demo_data()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info(
+        "AquaGuardian API started environment=%s storage=%s database_enabled=%s",
+        settings.environment,
+        data_service.storage_name(),
+        settings.database_enabled,
+    )
+    yield
+
 
 app = FastAPI(
     title=settings.app_name,
     version="2.0.0",
     description="MVP API for AquaGuardian water quality monitoring.",
     openapi_tags=tags_metadata,
+    lifespan=lifespan,
 )
 
 configure_cors(app)
@@ -40,7 +58,8 @@ app.include_router(alerts.router)
 app.include_router(devices.router)
 app.include_router(settings_routes.router)
 app.include_router(ml.router)
-app.include_router(debug.router)
+if settings.environment != "production":
+    app.include_router(debug.router)
 
 
 @app.get("/", tags=["General"], summary="API root")

@@ -91,6 +91,7 @@ Backend:
 ```bash
 cd apps/api
 python -c "from app.main import app; print('OK')"
+pytest -q
 python -m uvicorn app.main:app --reload
 ```
 
@@ -115,3 +116,23 @@ npm run build
 - Vercel frontend guide: `docs/VERCEL_DEPLOY.md`
 - Render backend guide: `docs/RENDER_DEPLOY.md`
 - Neon database guide: `docs/NEON_DATABASE.md`
+
+## Backend Tests
+
+CI and local tests should run without Neon:
+
+```bash
+cd apps/api
+set USE_DATABASE=false
+pytest -q
+```
+
+The test suite forces memory mode and resets demo data between tests. Production deploys can still use:
+
+```text
+ENVIRONMENT=production
+USE_DATABASE=true
+DATABASE_URL=postgresql://...
+```
+
+Debug endpoints are not registered in production, so `/debug/current-user` and `/debug/store-summary` should not be available on Render.

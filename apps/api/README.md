@@ -94,6 +94,7 @@ dev-token-user-tecnico
 ```bash
 cd apps/api
 python -c "from app.main import app; print('OK')"
+pytest -q
 ```
 
 `/health` and `/version` report:
@@ -104,3 +105,29 @@ python -c "from app.main import app; print('OK')"
   "database_enabled": true
 }
 ```
+
+## Tests
+
+Tests run in memory mode by default and do not require Neon:
+
+```bash
+cd apps/api
+set USE_DATABASE=false
+pytest -q
+```
+
+PowerShell helper:
+
+```powershell
+cd apps/api
+.\scripts\run_tests.ps1
+```
+
+The suite covers health/version, auth, pond scoping, measurement ingestion, alert resolution, devices, settings, ML anomaly analysis and multi-user isolation.
+
+## MVP Hardening Notes
+
+- Pydantic validates measurement ranges, login payloads, pond text fields and settings thresholds.
+- Debug endpoints are not registered when `ENVIRONMENT=production`.
+- Logging uses the Python standard library and avoids passwords, tokens and database URLs.
+- Rate limiting remains a later production hardening item.
