@@ -5,7 +5,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.routes.deps import get_current_user_id
+from app.core.permissions import require_write_access
+from app.routes.deps import CurrentUser
 from app.schemas.measurement import MeasurementCreate
 from app.services import data_service
 
@@ -15,18 +16,18 @@ logger = logging.getLogger("app.routes.measurements")
 
 
 @router.post("/measurements", summary="Create water quality measurement")
-def measurements_create(payload: MeasurementCreate, user_id: str = Depends(get_current_user_id), db: Optional[Session] = Depends(get_db)):
-    if not data_service.pond_exists(user_id, payload.pond_id, db=db):
+def measurements_create(payload: MeasurementCreate, current_user: CurrentUser = Depends(require_write_access), db: Optional[Session] = Depends(get_db)):
+    if not data_service.pond_exists(current_user.id, payload.pond_id, db=db, is_admin=current_user.is_admin()):
         raise HTTPException(status_code=404, detail="Pond not found")
     try:
-        result = data_service.create_measurement(user_id, payload, db=db)
+        result = data_service.create_measurement(current_user.id, payload, db=db)
         severity = result.get("analysis", {}).get("severity")
-        logger.info("measurement created user_id=%s pond_id=%s severity=%s", user_id, payload.pond_id, severity)
+        logger.info("measurement created user_id=%s pond_id=%s severity=%s", current_user.id, payload.pond_id, severity)
         return result
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.post("/data", summary="Alias: ingest measurement data")
-def data_alias(payload: MeasurementCreate, user_id: str = Depends(get_current_user_id), db: Optional[Session] = Depends(get_db)):
-    return measurements_create(payload, user_id, db)
+def data_alias(payload: MeasurementCreate, current_user: CurrentUser = Depends(require_write_access), db: Optional[Session] = Depends(get_db)):
+    return measurements_create(payload, current_user, db)

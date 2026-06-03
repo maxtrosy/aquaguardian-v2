@@ -201,3 +201,49 @@ def test_assert_pond_access_passes_for_admin():
     from app.core.permissions import assert_pond_access
     admin = CurrentUser(id="admin", role=ROLE_ADMIN)
     assert_pond_access(admin, pond_owner_id="someone-else")  # no exception
+
+
+def test_viewer_cannot_create_measurement(client):
+    from app.core.security import create_access_token
+    viewer_token = create_access_token("user-finca", claims={"role": ROLE_VIEWER, "name": "Viewer"})
+    headers = {"Authorization": f"Bearer {viewer_token}"}
+    response = client.post("/measurements", headers=headers, json={
+        "pond_id": "finca-pond-001",
+        "temperature": 27,
+        "ph": 7.2,
+        "oxygen": 6.1,
+        "turbidity": 18,
+        "nitrite": 0.05,
+        "ammonia": 0.08,
+    })
+    assert response.status_code == 403
+
+
+def test_viewer_cannot_resolve_alert(client):
+    from app.core.security import create_access_token
+    viewer_token = create_access_token("dev-admin", claims={"role": ROLE_VIEWER, "name": "Viewer"})
+    headers = {"Authorization": f"Bearer {viewer_token}"}
+    response = client.patch("/alerts/alert-001/resolve", headers=headers)
+    assert response.status_code == 403
+
+
+def test_viewer_cannot_update_settings(client):
+    from app.core.security import create_access_token
+    viewer_token = create_access_token("user-finca", claims={"role": ROLE_VIEWER, "name": "Viewer"})
+    headers = {"Authorization": f"Bearer {viewer_token}"}
+    response = client.put("/settings/finca-pond-001", headers=headers, json={"ph_min": 6.8})
+    assert response.status_code == 403
+
+
+def test_owner_can_create_measurement(client, finca_headers):
+    pond_id = client.get("/ponds", headers=finca_headers).json()[0]["pond_id"]
+    response = client.post("/measurements", headers=finca_headers, json={
+        "pond_id": pond_id,
+        "temperature": 27,
+        "ph": 7.2,
+        "oxygen": 6.1,
+        "turbidity": 18,
+        "nitrite": 0.05,
+        "ammonia": 0.08,
+    })
+    assert response.status_code == 200

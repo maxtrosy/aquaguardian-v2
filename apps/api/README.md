@@ -33,6 +33,8 @@ USE_ML_MODEL=false
 ML_ARTIFACTS_DIR=app/ml/artifacts
 ```
 
+In production, set a strong `JWT_SECRET_KEY`. The API refuses to start with unsafe placeholders such as `change-me-in-production`, `dev-secret` or `secret`.
+
 ## Scripts de desarrollo
 
 Los scripts detectan automáticamente si el puerto 8000 está ocupado y usan 8001.
@@ -187,6 +189,13 @@ cd apps/api
 .\scripts\run_tests.ps1
 ```
 
+Production auth smoke test, after starting the API with `ENVIRONMENT=production`:
+
+```powershell
+cd apps/api
+.\scripts\smoke_auth_security.ps1 -BaseUrl http://localhost:8000
+```
+
 The suite covers health/version, auth, pond scoping, measurement ingestion, alert resolution, devices, settings, ML anomaly analysis, multi-user isolation, and the PyTorch fallback path. Tests do not require torch or artifacts to pass.
 
 ## Solución de problemas comunes
@@ -243,6 +252,8 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:8000/measurements" `
 ## MVP Hardening Notes
 
 - Pydantic validates measurement ranges, login payloads, pond text fields and settings thresholds.
+- Production auth never falls back to `dev-admin`; missing or invalid tokens return `401`.
+- Production startup fails when `JWT_SECRET_KEY` is an unsafe placeholder.
 - Debug endpoints are not registered when `ENVIRONMENT=production`.
 - Logging uses the Python standard library and avoids passwords, tokens and database URLs.
 - Rate limiting remains a later production hardening item.
