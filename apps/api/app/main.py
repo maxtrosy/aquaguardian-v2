@@ -57,5 +57,17 @@ def health_check():
         "status": "ok",
         "service": "aquaguardian-api",
         "version": "2.0.0",
+        "environment": settings.environment,
         "timestamp": datetime.utcnow().isoformat(),
+    }
+
+
+@app.get("/version", tags=["General"], summary="API version")
+def version():
+    return {
+        "name": settings.app_name,
+        "version": "2.0.0",
+        "model_version": settings.model_version,
+        "storage": "in-memory",
+        "database_enabled": False,
     }

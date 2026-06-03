@@ -18,6 +18,9 @@ dist/
 .DS_Store
 Thumbs.db
 
+# Editor
+.vscode/
+
 # Test/output
 stress_test_output_demo/
 coverage/
