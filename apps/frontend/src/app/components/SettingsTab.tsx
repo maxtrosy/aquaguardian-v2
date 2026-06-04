@@ -428,6 +428,11 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
             </div>
           </div>
         </div>
+
+        <p className="text-xs text-gray-500 mt-6 p-3 bg-blue-50 border border-blue-100 rounded-lg">
+          Los umbrales configurados arriba se usan para clasificar mediciones,
+          generar alertas y calcular el riesgo del estanque.
+        </p>
       </motion.div>
 
       {/* AI Configuration */}
@@ -440,13 +445,13 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
         <h3 className="text-lg text-gray-900 mb-6 flex items-center gap-2">
           <div className="w-1 h-6 bg-[#3FA9F5] rounded-full" />
           <Cpu className="w-5 h-5 text-[#3FA9F5]" />
-          Configuración de IA
+          Configuración de Análisis
         </h3>
 
         <div className="space-y-4">
           <div>
             <label className="block text-sm text-gray-700 mb-3">
-              Frecuencia de Inferencia
+              Frecuencia recomendada de monitoreo
             </label>
             <div className="space-y-2">
               <input
@@ -472,8 +477,9 @@ export function SettingsTab({ selectedPond }: SettingsTabProps) {
               </div>
             </div>
             <p className="text-xs text-gray-500 mt-2">
-              Define con qué frecuencia el modelo realizará predicciones de riesgo.
-              Valores más bajos consumen más recursos computacionales.
+              Define cada cuánto se recomienda enviar mediciones para este estanque.
+              El análisis de riesgo se ejecuta automáticamente cuando llega una nueva
+              medición (no en un intervalo fijo).
             </p>
           </div>
         </div>

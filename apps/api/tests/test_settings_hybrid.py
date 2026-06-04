@@ -49,6 +49,31 @@ def test_pond_override_persists(client, admin_headers):
     assert again["effective"]["turbidity_max"] == 22.0
 
 
+# ── Phase 14: analysis/monitoring frequency is stored as a setting ────────────
+
+def test_global_settings_expose_inference_frequency(client, admin_headers):
+    data = client.get("/settings", headers=admin_headers).json()
+    assert data["aiConfig"]["inferenceFrequency"] == 15
+
+
+def test_put_global_inference_frequency_persists(client, admin_headers):
+    response = client.put("/settings", headers=admin_headers, json={"aiConfig": {"inferenceFrequency": 10}})
+    assert response.status_code == 200
+    again = client.get("/settings", headers=admin_headers).json()
+    assert again["aiConfig"]["inferenceFrequency"] == 10
+
+
+def test_pond_inference_frequency_override(client, admin_headers):
+    client.put("/settings", headers=admin_headers, json={"aiConfig": {"inferenceFrequency": 20}})
+    # Pond without override inherits the global frequency.
+    inherited = client.get("/settings/ponds/pond-003", headers=admin_headers).json()
+    assert inherited["effective"]["aiConfig"]["inferenceFrequency"] == 20
+    # Pond override wins.
+    client.put("/settings/ponds/pond-001", headers=admin_headers, json={"aiConfig": {"inferenceFrequency": 5}})
+    overridden = client.get("/settings/ponds/pond-001", headers=admin_headers).json()
+    assert overridden["effective"]["aiConfig"]["inferenceFrequency"] == 5
+
+
 def test_user_without_access_cannot_edit_pond_settings(client, finca_headers):
     response = client.put("/settings/ponds/pond-001", headers=finca_headers, json={"ph_max": 7.0})
     assert response.status_code == 404
