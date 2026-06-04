@@ -20,7 +20,7 @@ def measurements_create(payload: MeasurementCreate, current_user: CurrentUser = 
     if not data_service.pond_exists(current_user.id, payload.pond_id, db=db, is_admin=current_user.is_admin()):
         raise HTTPException(status_code=404, detail="Pond not found")
     try:
-        result = data_service.create_measurement(current_user.id, payload, db=db)
+        result = data_service.create_measurement(current_user.id, payload, db=db, is_admin=current_user.is_admin())
         severity = result.get("analysis", {}).get("severity")
         logger.info("measurement created user_id=%s pond_id=%s severity=%s", current_user.id, payload.pond_id, severity)
         return result

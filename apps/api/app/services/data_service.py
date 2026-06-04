@@ -110,7 +110,7 @@ def list_statuses(user_id: str, db: Optional[Session] = None):
     return memory_ponds.list_statuses(user_id)
 
 
-def create_measurement(user_id: str, payload: MeasurementCreate, db: Optional[Session] = None):
+def create_measurement(user_id: str, payload: MeasurementCreate, db: Optional[Session] = None, is_admin: bool = False):
     if not use_database(db):
         return memory_ponds.create_measurement(user_id, payload)
 
@@ -128,10 +128,12 @@ def create_measurement(user_id: str, payload: MeasurementCreate, db: Optional[Se
         "nitrite": payload.nitrite or 0.0,
         "ammonia": payload.ammonia or 0.0,
     }
-    thresholds = settings_repository.effective_thresholds(db, user_id, payload.pond_id)
+    pond = ponds_repository.get_pond_by_id(db, user_id, payload.pond_id, is_admin=is_admin)
+    settings_user_id = pond.user_id if pond else user_id
+    thresholds = settings_repository.effective_thresholds(db, settings_user_id, payload.pond_id)
     analysis = analyze_measurement(data, thresholds)
     measurement = measurements_repository.create_measurement(db, user_id, payload.pond_id, payload, analysis)
-    ponds_repository.update_pond_status(db, user_id, payload.pond_id, analysis["status"], datetime.utcnow())
+    ponds_repository.update_pond_status(db, user_id, payload.pond_id, analysis["status"], datetime.utcnow(), is_admin=is_admin)
     alert = alerts_repository.create_alert(db, user_id, payload.pond_id, analysis) if analysis["is_anomaly"] else None
     return {"measurement": measurement, "analysis": analysis, "alert": alert}
 

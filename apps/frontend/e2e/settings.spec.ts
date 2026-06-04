@@ -2,13 +2,13 @@ import { test, expect } from "@playwright/test";
 import { login } from "./helpers";
 
 /**
- * E2E: la pantalla de Configuración guarda y persiste umbrales.
+ * E2E: la pantalla de Configuracion guarda y persiste umbrales.
  *
  * Requiere el backend vivo en http://localhost:8000 (ver playwright.config.ts).
- * Edita la configuración GENERAL (scope por defecto), guarda y verifica que el
- * valor persiste tras recargar la página.
+ * Edita la configuracion GENERAL (scope por defecto), guarda y verifica que el
+ * valor persiste tras recargar la pagina.
  */
-test("configuración: guardar pH máximo persiste tras recargar", async ({ page }) => {
+test("configuracion: guardar pH maximo persiste tras recargar", async ({ page }) => {
   await login(page);
 
   const nav = page.getByRole("navigation", { name: /navegaci/i });
@@ -21,20 +21,22 @@ test("configuración: guardar pH máximo persiste tras recargar", async ({ page 
 
   await openSettings();
 
-  // Mover el slider de pH máximo de forma determinista: Home -> mínimo (7.0),
-  // luego +8 pasos de 0.1 -> 7.8 (distinto del default 8.5). El teclado dispara
-  // el onChange de React, a diferencia de fill() sobre un input[type=range].
   const phMax = page.getByTestId("ph-max");
   const target = 7.8;
-  await phMax.focus();
-  await phMax.press("Home");
-  for (let i = 0; i < 8; i++) await phMax.press("ArrowRight");
-  await expect(page.getByTestId("ph-max-value")).toHaveText("7.8");
+
+  await phMax.evaluate((node, value) => {
+    const input = node as HTMLInputElement;
+    const nativeValueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    nativeValueSetter?.call(input, String(value));
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, target);
+  await expect(page.getByTestId("ph-max-value")).toHaveText(target.toFixed(1));
 
   await page.getByTestId("save-settings").click();
   await expect(page.getByText(/configuración guardada/i)).toBeVisible();
 
-  // Recargar: la sesión sobrevive (sessionStorage) y el valor debe persistir.
+  // Recargar: la sesion sobrevive (sessionStorage) y el valor debe persistir.
   await page.reload();
   await openSettings();
 
