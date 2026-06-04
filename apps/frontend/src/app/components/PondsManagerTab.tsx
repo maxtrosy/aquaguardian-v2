@@ -147,7 +147,7 @@ export function PondsManagerTab({
   };
 
   return (
-    <div className="p-6">
+    <div className="space-y-4">
       {/* Header */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-start gap-3">
@@ -162,11 +162,11 @@ export function PondsManagerTab({
           </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm hover:bg-slate-50"
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm hover:bg-slate-50"
           >
             <RefreshCw className="h-4 w-4" />
             Recargar
@@ -176,7 +176,7 @@ export function PondsManagerTab({
             <button
               type="button"
               onClick={openCreate}
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800"
             >
               <Plus className="h-4 w-4" />
               Nuevo
@@ -205,7 +205,7 @@ export function PondsManagerTab({
 
       {/* Table */}
       <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="grid grid-cols-12 border-b border-slate-200 px-4 py-3 text-xs font-semibold text-slate-500">
+        <div className="hidden grid-cols-12 border-b border-slate-200 px-4 py-3 text-xs font-semibold text-slate-500 md:grid">
           <div className="col-span-4">pond_id</div>
           <div className="col-span-4">Última medición</div>
           <div className="col-span-2">Estado</div>
@@ -222,17 +222,18 @@ export function PondsManagerTab({
             return (
               <div
                 key={p.pond_id}
-                className="grid grid-cols-12 items-center px-4 py-3 text-sm hover:bg-slate-50"
+                className="grid grid-cols-1 gap-3 border-b border-slate-100 px-4 py-4 text-sm last:border-b-0 hover:bg-slate-50 md:grid-cols-12 md:items-center md:gap-0 md:py-3"
               >
-                <div className="col-span-4 font-medium text-slate-900">
+                <div className="font-medium text-slate-900 md:col-span-4">
                   {p.pond_id}
                 </div>
 
-                <div className="col-span-4 text-slate-700">
+                <div className="text-slate-700 md:col-span-4">
+                  <span className="mb-1 block text-xs font-semibold uppercase text-slate-400 md:hidden">Ultima medicion</span>
                   {formatDate(p.last_measurement)}
                 </div>
 
-                <div className="col-span-2">
+                <div className="md:col-span-2">
                   <span
                     className={[
                       "inline-flex rounded-full px-2 py-1 text-xs",
@@ -247,11 +248,11 @@ export function PondsManagerTab({
                   </span>
                 </div>
 
-                <div className="col-span-2 flex justify-end gap-2">
+                <div className="flex flex-col gap-2 sm:flex-row md:col-span-2 md:justify-end">
                   <button
                     type="button"
                     onClick={() => openEdit(p)}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs hover:bg-slate-50"
+                    className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs hover:bg-slate-50"
                   >
                     <Pencil className="h-4 w-4" />
                     Editar
@@ -261,7 +262,7 @@ export function PondsManagerTab({
                     <button
                       type="button"
                       onClick={() => void remove(p.pond_id)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-1 text-xs text-red-700 hover:bg-red-50"
+                      className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-1 text-xs text-red-700 hover:bg-red-50"
                     >
                       <Trash2 className="h-4 w-4" />
                       Eliminar
@@ -331,7 +332,7 @@ export function PondsManagerTab({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 border-t border-slate-200 px-5 py-4">
+            <div className="flex flex-col justify-end gap-2 border-t border-slate-200 px-5 py-4 sm:flex-row">
               <button
                 type="button"
                 onClick={closeModal}
@@ -355,5 +356,4 @@ export function PondsManagerTab({
     </div>
   );
 }
-
 

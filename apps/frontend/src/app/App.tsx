@@ -45,6 +45,7 @@ function App() {
   const [route, setRoute] = useState(() => `${window.location.pathname}${window.location.search}`);
   const [isProfilePanelOpen, setIsProfilePanelOpen] = useState(false);
   const [isAlertsPanelOpen, setIsAlertsPanelOpen] = useState(false);
+  const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [selectedPond, setSelectedPond] = useState<string>("");
   const [systemOnline, setSystemOnline] = useState(false);
   const [sensorsActive, setSensorsActive] = useState(0);
@@ -144,6 +145,7 @@ function App() {
 
   const handleRegister = () => setCurrentScreen("dashboard");
   const handleMenuItemClick = (itemId: string) => {
+    setIsMobileNavOpen(false);
     if (itemId === "admin-users") {
       setActiveTab(itemId);
       navigate("/admin/users");
@@ -158,6 +160,13 @@ function App() {
     if (window.location.pathname !== "/") navigate("/");
   };
   const handlePondChange = useCallback((pondId: string) => setSelectedPond(pondId), []);
+
+  useEffect(() => {
+    document.body.style.overflow = isMobileNavOpen ? "hidden" : "";
+    return () => {
+      document.body.style.overflow = "";
+    };
+  }, [isMobileNavOpen]);
 
   const path = route.split("?")[0] || "/";
   const isAdminRoute = path === "/admin" || path.startsWith("/admin/");
@@ -239,20 +248,43 @@ function App() {
   const title = TAB_TITLES[effectiveActiveTab] ?? "Dashboard";
 
   return (
-    <div className="min-h-screen bg-[#F5F7FA]">
-      <Sidebar
-        activeItem={effectiveActiveTab}
-        onItemClick={handleMenuItemClick}
-        systemOnline={systemOnline}
-        sensorsActive={sensorsActive}
-        sensorsTotal={sensorsTotal}
-        aiStatus="OK"
-        currentUser={currentUser}
-      />
+    <div className="min-h-screen overflow-x-hidden bg-[#F5F7FA]">
+      <div className="hidden md:block">
+        <Sidebar
+          activeItem={effectiveActiveTab}
+          onItemClick={handleMenuItemClick}
+          systemOnline={systemOnline}
+          sensorsActive={sensorsActive}
+          sensorsTotal={sensorsTotal}
+          aiStatus="OK"
+          currentUser={currentUser}
+        />
+      </div>
 
-      <div className="ml-64">
+      {isMobileNavOpen && (
+        <div className="fixed inset-0 z-40 md:hidden" aria-modal="true" role="dialog">
+          <button
+            type="button"
+            aria-label="Cerrar menu"
+            className="absolute inset-0 bg-slate-950/60"
+            onClick={() => setIsMobileNavOpen(false)}
+          />
+          <Sidebar
+            activeItem={effectiveActiveTab}
+            onItemClick={handleMenuItemClick}
+            systemOnline={systemOnline}
+            sensorsActive={sensorsActive}
+            sensorsTotal={sensorsTotal}
+            aiStatus="OK"
+            currentUser={currentUser}
+          />
+        </div>
+      )}
+
+      <div className="min-w-0 md:ml-64">
         <Header
           selectedPond={selectedPond}
+          onMenuClick={() => setIsMobileNavOpen(true)}
           onUserClick={() => setIsProfilePanelOpen(true)}
           onAlertsClick={() => setIsAlertsPanelOpen(true)}
           onPondChange={handlePondChange}
@@ -260,15 +292,15 @@ function App() {
           sessionKey={sessionKey}
         />
 
-        <main className="pt-20 p-6">
-          <div className="mb-6">
+        <main className="px-4 pb-6 pt-36 sm:px-5 md:p-6 md:pt-20">
+          <div className="mb-5 min-w-0 md:mb-6">
             <p className="text-xs text-gray-500">AquaGuardian / {title}</p>
-            <h2 className="text-2xl font-semibold text-gray-900">{title}</h2>
+            <h2 className="break-words text-xl font-semibold text-gray-900 md:text-2xl">{title}</h2>
           </div>
 
-          <div key={`${sessionKey}-${activeTab}`}>{renderTabContent()}</div>
+          <div className="min-w-0" key={`${sessionKey}-${activeTab}`}>{renderTabContent()}</div>
 
-          <div className="mt-8 p-4 bg-white rounded-xl border border-gray-200 text-center">
+          <div className="mt-8 rounded-xl border border-gray-200 bg-white p-4 text-center">
             <p className="text-sm text-gray-600">
               <span className="font-semibold text-gray-900">AquaGuardian</span> - Intelligent Aquaculture Monitoring
               System

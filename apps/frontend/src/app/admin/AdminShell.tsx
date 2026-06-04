@@ -16,7 +16,7 @@ export function AdminShell({ title, description, action, children }: AdminShellP
           <h3 className="text-xl font-semibold text-gray-900">{title}</h3>
           {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
         </div>
-        {action}
+        {action && <div className="w-full sm:w-auto">{action}</div>}
       </div>
       {children}
     </section>

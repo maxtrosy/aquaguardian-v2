@@ -143,7 +143,7 @@ export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
         <button
           type="button"
           onClick={() => onNavigate("/admin/users/new")}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3FA9F5] px-4 text-sm font-medium text-white shadow-sm hover:bg-[#2d94de]"
+          className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#3FA9F5] px-4 text-sm font-medium text-white shadow-sm hover:bg-[#2d94de] sm:w-auto"
         >
           <Plus className="h-4 w-4" />
           Nuevo usuario
@@ -165,7 +165,7 @@ export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
             type="button"
             onClick={refresh}
             disabled={loading}
-            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-gray-200 px-3 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg border border-gray-200 px-3 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50 sm:w-auto"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             Actualizar
@@ -180,7 +180,7 @@ export function AdminUsersPage({ onNavigate }: AdminUsersPageProps) {
           <div className="p-8 text-center text-sm text-gray-500">No hay usuarios para mostrar.</div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200 text-sm">
+            <table className="min-w-[900px] divide-y divide-gray-200 text-sm md:min-w-full">
               <thead className="bg-gray-50">
                 <tr className="text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
                   <th className="px-4 py-3">Usuario</th>

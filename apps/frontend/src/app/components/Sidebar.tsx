@@ -83,7 +83,7 @@ export function Sidebar({
   };
 
   return (
-    <aside className="w-64 h-screen bg-gradient-to-b from-[#0B2A4A] via-[#0E3A5D] to-[#0B2A4A] fixed left-0 top-0 shadow-2xl border-r border-white/10">
+    <aside className="fixed left-0 top-0 z-50 h-screen w-64 overflow-y-auto border-r border-white/10 bg-gradient-to-b from-[#0B2A4A] via-[#0E3A5D] to-[#0B2A4A] shadow-2xl">
       {/* Decorative */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-20 -left-20 w-40 h-40 bg-[#3FA9F5] rounded-full blur-3xl opacity-10" />

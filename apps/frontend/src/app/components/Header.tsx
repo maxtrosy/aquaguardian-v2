@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Bell, Check, ChevronDown, Clock, LogOut } from "lucide-react";
+import { Bell, Check, ChevronDown, Clock, LogOut, Menu } from "lucide-react";
 
 import {
   getPondAlerts,
@@ -14,6 +14,7 @@ import { formatDateTime } from "../../utils/date";
 
 interface HeaderProps {
   selectedPond: string;
+  onMenuClick?: () => void;
   onUserClick: () => void;
   onPondChange?: (pondId: string) => void;
   onLogout?: () => void;
@@ -44,6 +45,7 @@ function initialsFor(name: string) {
 
 export function Header({
   selectedPond,
+  onMenuClick,
   onUserClick,
   onPondChange,
   onLogout,
@@ -174,17 +176,27 @@ export function Header({
   const initials = initialsFor(displayName);
 
   return (
-    <header className="h-16 bg-white border-b border-gray-200 fixed top-0 left-64 right-0 z-10 flex items-center justify-between px-6">
-      <div className="flex items-center gap-4">
+    <header className="fixed left-0 right-0 top-0 z-30 flex min-h-16 flex-col gap-2 border-b border-gray-200 bg-white px-4 py-2 md:left-64 md:h-16 md:flex-row md:items-center md:justify-between md:px-6 md:py-0">
+      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 md:gap-4">
+        {onMenuClick && (
+          <button
+            type="button"
+            onClick={onMenuClick}
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-700 hover:bg-gray-50 md:hidden"
+            aria-label="Abrir menu"
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        )}
         <div className="relative">
           <button
             type="button"
             onClick={() => setShowPondSelector((v) => !v)}
             disabled={!ponds.length}
-            className="flex items-center gap-2 px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex min-h-10 max-w-[calc(100vw-5.5rem)] items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 transition-colors hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 sm:max-w-none md:px-4"
           >
-            <span className="text-sm text-gray-700">Estanque:</span>
-            <span className="font-semibold text-gray-900">{currentPond?.pond_id ?? "-"}</span>
+            <span className="hidden text-sm text-gray-700 sm:inline">Estanque:</span>
+            <span className="truncate font-semibold text-gray-900">{currentPond?.pond_id ?? "-"}</span>
             <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${showPondSelector ? "rotate-180" : ""}`} />
           </button>
 
@@ -196,7 +208,7 @@ export function Header({
                   initial={{ opacity: 0, y: -10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
-                  className="absolute top-full left-0 mt-2 w-72 bg-white border border-gray-200 rounded-lg shadow-xl overflow-hidden z-20"
+                  className="absolute left-0 top-full z-20 mt-2 w-[calc(100vw-2rem)] max-w-72 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-xl"
                 >
                   <div className="p-2 bg-gray-50 border-b border-gray-200">
                     <p className="text-xs text-gray-600 font-medium">Seleccionar Estanque</p>
@@ -229,26 +241,36 @@ export function Header({
           </AnimatePresence>
         </div>
 
-        <div className={`px-3 py-1 rounded-md ${scenarioBadge.wrap}`}>
+        <div className={`hidden rounded-md px-3 py-1 sm:block ${scenarioBadge.wrap}`}>
           <span className={`text-xs ${scenarioBadge.text}`}>
             Escenario: <span className="font-semibold">{scenarioBadge.label}</span>
           </span>
         </div>
 
-        <div className={`px-3 py-1 rounded-md ${phaseBadge.wrap}`}>
+        <div className={`hidden rounded-md px-3 py-1 sm:block ${phaseBadge.wrap}`}>
           <span className={`text-xs ${phaseBadge.text}`}>
             Fase: <span className="font-semibold">{phaseBadge.label}</span>
           </span>
         </div>
 
-        <div className="flex items-center gap-2 text-sm text-gray-600">
+        <div className="hidden items-center gap-2 text-sm text-gray-600 lg:flex">
           <Clock className="w-4 h-4" />
           <span>{currentDateTime}</span>
         </div>
       </div>
 
-      <div className="flex items-center gap-4">
-        <button onClick={onAlertsClick} className="relative p-2 hover:bg-gray-100 rounded-lg transition-colors group">
+      <div className="flex w-full items-center justify-between gap-2 md:w-auto md:justify-end md:gap-4">
+        <div className="flex items-center gap-2 sm:hidden">
+          <div className={`rounded-md px-2 py-1 ${scenarioBadge.wrap}`}>
+            <span className={`text-[11px] ${scenarioBadge.text}`}>{scenarioBadge.label}</span>
+          </div>
+          <div className={`rounded-md px-2 py-1 ${phaseBadge.wrap}`}>
+            <span className={`text-[11px] ${phaseBadge.text}`}>{phaseBadge.label}</span>
+          </div>
+        </div>
+
+        <div className="ml-auto flex items-center gap-2 md:ml-0 md:gap-4">
+        <button onClick={onAlertsClick} className="relative rounded-lg p-2 transition-colors hover:bg-gray-100 group" aria-label="Ver alertas">
           <Bell className="w-5 h-5 text-gray-600 group-hover:text-gray-900 transition-colors" />
           {unreadAlertsCount > 0 && (
             <>
@@ -268,9 +290,9 @@ export function Header({
 
         <button
           onClick={onUserClick}
-          className="flex items-center gap-3 pl-4 border-l border-gray-200 hover:bg-gray-50 rounded-lg pr-2 py-1 transition-colors group"
+          className="flex min-w-0 items-center gap-2 rounded-lg border-l border-gray-200 py-1 pl-2 pr-1 transition-colors hover:bg-gray-50 group sm:gap-3 sm:pl-4 sm:pr-2"
         >
-          <div className="text-right max-w-56">
+          <div className="hidden max-w-56 text-right sm:block">
             <p className="text-sm text-gray-900 group-hover:text-[#3FA9F5] transition-colors truncate">{displayName}</p>
             <p className="text-xs text-gray-500 truncate">
               {displayEmail} · {displayRole}
@@ -280,6 +302,7 @@ export function Header({
             <span className="text-white text-sm">{initials}</span>
           </div>
         </button>
+        </div>
       </div>
     </header>
   );

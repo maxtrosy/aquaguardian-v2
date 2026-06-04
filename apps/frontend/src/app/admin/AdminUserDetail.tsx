@@ -64,7 +64,7 @@ export function AdminUserDetail({ userId, onNavigate }: AdminUserDetailProps) {
       title="Detalle de usuario"
       description="Informacion operativa, acciones rapidas y estanques asignados."
       action={
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
           <button
             type="button"
             onClick={() => onNavigate("/admin/users")}
@@ -77,7 +77,7 @@ export function AdminUserDetail({ userId, onNavigate }: AdminUserDetailProps) {
             <button
               type="button"
               onClick={() => onNavigate(`/admin/users/${encodeURIComponent(user.id)}/edit`)}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3FA9F5] px-3 text-sm font-medium text-white hover:bg-[#2d94de]"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3FA9F5] px-3 text-sm font-medium text-white hover:bg-[#2d94de]"
             >
               <Edit className="h-4 w-4" />
               Editar
@@ -121,7 +121,7 @@ export function AdminUserDetail({ userId, onNavigate }: AdminUserDetailProps) {
               />
             </div>
 
-            <div className="mt-6 flex flex-wrap gap-2 border-t border-gray-100 pt-4">
+            <div className="mt-6 flex flex-col gap-2 border-t border-gray-100 pt-4 sm:flex-row sm:flex-wrap">
               <button
                 type="button"
                 disabled={working}

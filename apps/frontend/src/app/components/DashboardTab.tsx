@@ -240,7 +240,7 @@ export function DashboardTab({ pondId }: { pondId: string }) {
   return (
     <div className="space-y-6">
       {/* Header mini: última actualización */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-sm text-gray-600">
           Última actualización: <b>{humanDateTime(status.timestamp)}</b>
         </div>
@@ -278,7 +278,7 @@ export function DashboardTab({ pondId }: { pondId: string }) {
       </div>
 
       {/* Risk + AI explanation */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-6">
         <div className="lg:col-span-2">
           <AIRiskGauge
             riskValue={safeNum(status.risk_value, 0)}

@@ -136,10 +136,10 @@ export const TrendChart = memo(function TrendChart({ pondId }: TrendChartProps) 
       initial={false}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25 }}
-      className="bg-white rounded-xl p-6 shadow-lg border border-gray-200"
+      className="rounded-xl border border-gray-200 bg-white p-4 shadow-lg md:p-6"
     >
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <h3 className="text-lg text-gray-900 flex items-center gap-2">
             <div className="w-1 h-6 bg-[#3FA9F5] rounded-full" />
@@ -152,13 +152,13 @@ export const TrendChart = memo(function TrendChart({ pondId }: TrendChartProps) 
           </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {TIME_RANGES.map((range) => (
             <button
               key={range.id}
               type="button"
               onClick={(e) => onPickRange(e, range.id)}
-              className={`px-4 py-2 rounded-lg text-sm transition-all ${
+              className={`min-h-10 rounded-lg px-3 py-2 text-sm transition-all sm:px-4 ${
                 timeRange === range.id
                   ? "bg-[#3FA9F5] text-white shadow-md"
                   : "bg-gray-100 text-gray-600 hover:bg-gray-200"

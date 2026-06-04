@@ -27,6 +27,8 @@ export async function login(page: Page): Promise<void> {
   await page.locator('input[autocomplete="current-password"]').fill(E2E_PASSWORD);
   await page.getByRole("button", { name: /iniciar sesi/i }).click();
 
-  // El sidebar autenticado expone una landmark de navegacion estable.
-  await expect(page.getByRole("navigation", { name: /navegaci/i })).toBeVisible();
+  // Desktop muestra la navegacion; mobile muestra primero el boton de menu.
+  await expect(
+    page.getByRole("navigation", { name: /navegaci/i }).or(page.getByRole("button", { name: /abrir menu/i }))
+  ).toBeVisible();
 }

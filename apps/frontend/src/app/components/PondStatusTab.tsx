@@ -211,7 +211,7 @@ export function PondStatusTab({ pondId }: { pondId: string }) {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.1 }}
-                className="bg-white rounded-xl p-6 shadow-lg border border-gray-200"
+                className="rounded-xl border border-gray-200 bg-white p-4 shadow-lg md:p-6"
               >
                 <div className="flex items-center justify-between mb-4">
                   <div className="p-2.5 rounded-lg" style={{ backgroundColor: `${indicator.color}20` }}>
@@ -240,7 +240,7 @@ export function PondStatusTab({ pondId }: { pondId: string }) {
       </div>
 
       {/* Detailed Parameters */}
-      <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-200">
+      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-lg md:p-6">
         <h3 className="text-lg text-gray-900 mb-6 flex items-center gap-2">
           <div className="w-1 h-6 bg-[#3FA9F5] rounded-full"></div>
           Parámetros Detallados
@@ -260,7 +260,7 @@ export function PondStatusTab({ pondId }: { pondId: string }) {
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: index * 0.1 }}
               >
-                <div className="flex items-center justify-between mb-2">
+                <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <span className="text-sm text-gray-700">{param.label}</span>
                   <div className="flex items-center gap-2">
                     <span className="text-sm" style={{ color: param.color }}>
@@ -292,7 +292,7 @@ export function PondStatusTab({ pondId }: { pondId: string }) {
                   </motion.div>
                 </div>
 
-                <div className="flex items-center justify-between mt-1">
+                <div className="mt-1 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <span className="text-xs text-gray-500">
                     Rango óptimo: {param.optimal[0]} - {param.optimal[1]} {param.unit}
                   </span>
@@ -323,7 +323,7 @@ export function PondStatusTab({ pondId }: { pondId: string }) {
       </div>
 
       {/* AI Diagnosis (real) */}
-      <div className="bg-white rounded-xl p-6 shadow-lg border border-gray-200">
+      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-lg md:p-6">
         <h3 className="text-lg text-gray-900 mb-4 flex items-center gap-2">
           <div className="w-1 h-6 bg-[#3FA9F5] rounded-full"></div>
           Diagnóstico IA

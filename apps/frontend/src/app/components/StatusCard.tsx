@@ -42,7 +42,7 @@ export function StatusCard({ title, value, status, icon: Icon }: StatusCardProps
     <motion.div
       whileHover={{ y: -4, boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)' }}
       transition={{ duration: 0.2 }}
-      className={`${styles.bg} ${styles.border} border-2 rounded-xl p-6 backdrop-blur-sm`}
+      className={`${styles.bg} ${styles.border} rounded-xl border-2 p-4 backdrop-blur-sm md:p-6`}
     >
       <div className="flex items-start justify-between mb-4">
         <p className="text-sm text-gray-600 uppercase tracking-wide">{title}</p>
@@ -50,7 +50,7 @@ export function StatusCard({ title, value, status, icon: Icon }: StatusCardProps
           <Icon className={`w-5 h-5 ${styles.text}`} />
         </div>
       </div>
-      <div className={`text-3xl ${styles.text} tracking-tight`}>
+      <div className={`break-words text-2xl ${styles.text} tracking-tight md:text-3xl`}>
         {value}
       </div>
     </motion.div>

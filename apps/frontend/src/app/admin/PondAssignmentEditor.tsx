@@ -80,15 +80,15 @@ export function PondAssignmentEditor({ user, onChanged, compact = false }: PondA
         </div>
       )}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex min-w-0 flex-wrap gap-2">
         {user.pond_assignments.length ? (
           user.pond_assignments.map((assignment) => (
             <span
               key={assignment.pond_id}
-              className="inline-flex items-center gap-2 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800"
+              className="inline-flex max-w-full items-center gap-2 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800"
             >
               <Link className="h-3.5 w-3.5" />
-              {assignmentLabel(assignment)}
+              <span className="min-w-0 truncate">{assignmentLabel(assignment)}</span>
               <button
                 type="button"
                 onClick={() => handleRemove(assignment.pond_id)}

@@ -229,10 +229,10 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
       {/* Alerts Table */}
       <div className="lg:col-span-2 space-y-4">
         {/* Filters */}
-        <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-200 flex flex-wrap gap-2 items-center">
+        <div className="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-center">
           <button
             onClick={() => setFilter("all")}
-            className={`px-4 py-2 rounded-lg text-sm transition-all ${
+            className={`min-h-10 rounded-lg px-4 py-2 text-sm transition-all ${
               filter === "all" ? "bg-[#3FA9F5] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
             }`}
           >
@@ -240,7 +240,7 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
           </button>
           <button
             onClick={() => setFilter("pending")}
-            className={`px-4 py-2 rounded-lg text-sm transition-all ${
+            className={`min-h-10 rounded-lg px-4 py-2 text-sm transition-all ${
               filter === "pending" ? "bg-[#3FA9F5] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
             }`}
           >
@@ -248,7 +248,7 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
           </button>
           <button
             onClick={() => setFilter("resolved")}
-            className={`px-4 py-2 rounded-lg text-sm transition-all ${
+            className={`min-h-10 rounded-lg px-4 py-2 text-sm transition-all ${
               filter === "resolved" ? "bg-[#3FA9F5] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
             }`}
           >
@@ -260,7 +260,7 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
             aria-label="Filtrar por estanque"
             value={pondFilter}
             onChange={(e) => setPondFilter(e.target.value)}
-            className="ml-auto px-3 py-2 rounded-lg text-sm bg-gray-100 text-gray-700 border border-gray-200 focus:outline-none focus:ring-2 focus:ring-[#3FA9F5]/30"
+            className="w-full rounded-lg border border-gray-200 bg-gray-100 px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#3FA9F5]/30 sm:ml-auto sm:w-auto"
           >
             <option value="">Todos los estanques</option>
             {ponds.map((p) => (
@@ -307,14 +307,14 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: index * 0.03 }}
                   onClick={() => setSelectedAlert(alert)}
-                  className={`bg-white rounded-xl p-4 shadow-sm border-2 cursor-pointer transition-all ${
+                  className={`cursor-pointer rounded-xl border-2 bg-white p-4 shadow-sm transition-all ${
                     isSelected
                       ? `${colors.border} ring-4 ${colors.ring}`
                       : "border-gray-200 hover:border-gray-300"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex items-start gap-3 flex-1">
+                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
                       <div className={`${colors.bg} p-2 rounded-lg`}>
                         <TriangleAlert className={`w-5 h-5 ${colors.text}`} />
                       </div>
@@ -330,7 +330,7 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-4 text-sm text-gray-500">
+                        <div className="flex flex-wrap items-center gap-2 text-sm text-gray-500 sm:gap-4">
                           <span className="flex items-center gap-1">
                             <Clock className="w-3 h-3" />
                             {alert.timestamp}
@@ -357,7 +357,7 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
                           e.stopPropagation();
                           void handleResolve(alert);
                         }}
-                        className="px-3 py-1.5 bg-[#2ECC71] text-white rounded-lg hover:bg-[#27AE60] transition-colors text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="min-h-10 w-full rounded-lg bg-[#2ECC71] px-3 py-1.5 text-sm text-white transition-colors hover:bg-[#27AE60] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
                       >
                         {resolvingIds.has(alert.id) ? "Resolviendo…" : "Resolver"}
                       </button>
@@ -376,7 +376,7 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
           <motion.div
             initial={{ opacity: 0, x: 20 }}
             animate={{ opacity: 1, x: 0 }}
-            className="bg-white rounded-xl p-6 shadow-lg border border-gray-200 sticky top-20"
+            className="rounded-xl border border-gray-200 bg-white p-4 shadow-lg lg:sticky lg:top-20 lg:p-6"
           >
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-lg text-gray-900">Detalle de Alerta</h3>
@@ -444,7 +444,7 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
             </div>
           </motion.div>
         ) : (
-          <div className="bg-white rounded-xl p-12 shadow-lg border border-gray-200 text-center sticky top-20">
+          <div className="rounded-xl border border-gray-200 bg-white p-6 text-center shadow-lg lg:sticky lg:top-20 lg:p-12">
             <TriangleAlert className="w-12 h-12 text-gray-300 mx-auto mb-4" />
             <p className="text-gray-500">Selecciona una alerta para ver los detalles</p>
           </div>
