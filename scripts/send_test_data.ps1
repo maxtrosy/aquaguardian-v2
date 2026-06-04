@@ -33,12 +33,33 @@
 .PARAMETER PondId
     Id del estanque destino. Default: pond-001.
 
+.PARAMETER Ph
+    pH de la medición. Si se omite, se randomiza (6.8–7.8).
+
+.PARAMETER Temperature
+    Temperatura (°C). Si se omite, se randomiza (24–29).
+
+.PARAMETER Turbidity
+    Turbidez (NTU). Si se omite, se randomiza (1–6).
+
+.PARAMETER DissolvedOxygen
+    Oxígeno disuelto (mg/L). Si se omite, se randomiza (5.5–8). Se envía tanto en
+    `oxygen` como en `dissolved_oxygen`.
+
 .PARAMETER Path
     Endpoint a usar: /measurements (default) o /data.
 
 .EXAMPLE
     # Con token explicito contra produccion
     .\scripts\send_test_data.ps1 -Token "eyJhbGci..."
+
+.EXAMPLE
+    # Medición FUERA de umbral (dispara alerta si pond-004 tiene pH max 7.6 / turbidez max 30)
+    .\scripts\send_test_data.ps1 -PondId "pond-004" -Ph 8.2 -Temperature 28 -Turbidity 20 -DissolvedOxygen 6
+
+.EXAMPLE
+    # Medición DENTRO de rango (no debe generar alerta)
+    .\scripts\send_test_data.ps1 -PondId "pond-004" -Ph 7.2 -Temperature 28 -Turbidity 25 -DissolvedOxygen 6
 
 .EXAMPLE
     # Contra backend local, autenticando con credenciales demo
@@ -53,6 +74,13 @@ param(
     [string]$Email      = $env:AQUAGUARDIAN_EMAIL,
     [string]$Password   = $env:AQUAGUARDIAN_PASSWORD,
     [string]$PondId     = "pond-001",
+    # Valores explícitos de la medición. Si se omiten, se randomizan dentro de un
+    # rango "sano". NaN actúa como sentinela de "no provisto" (permite pasar
+    # valores válidos negativos, p.ej. temperatura).
+    [double]$Ph               = [double]::NaN,
+    [double]$Temperature      = [double]::NaN,
+    [double]$Turbidity        = [double]::NaN,
+    [double]$DissolvedOxygen  = [double]::NaN,
     [ValidateSet("/measurements", "/data")]
     [string]$Path       = "/measurements"
 )
@@ -96,15 +124,24 @@ if ([string]::IsNullOrWhiteSpace($Token)) {
 
 # ── 2. Construir una medicion valida ──────────────────────────────────────────
 # Rangos alineados con el schema MeasurementCreate del backend
-# (temperature -5..45, ph 0..14, turbidity >= 0, etc.). Se randomiza levemente
-# para que ejecuciones repetidas no sean identicas.
+# (temperature -5..45, ph 0..14, turbidity >= 0, etc.). Cada parámetro usa el
+# valor explícito si se pasó; si no, se randomiza dentro de un rango "sano".
+function Resolve-Value([double]$Value, [double]$Min, [double]$Max, [int]$Digits) {
+    if ([double]::IsNaN($Value)) {
+        return [math]::Round((Get-Random -Minimum $Min -Maximum $Max), $Digits)
+    }
+    return [math]::Round($Value, $Digits)
+}
+
+$oxygenValue = Resolve-Value $DissolvedOxygen 5.5 8.0 2
+
 $measurement = @{
     pond_id          = $PondId
-    temperature      = [math]::Round((Get-Random -Minimum 24.0 -Maximum 29.0), 2)
-    ph               = [math]::Round((Get-Random -Minimum 6.8 -Maximum 7.8), 2)
-    oxygen           = [math]::Round((Get-Random -Minimum 5.5 -Maximum 8.0), 2)
-    dissolved_oxygen = [math]::Round((Get-Random -Minimum 5.5 -Maximum 8.0), 2)
-    turbidity        = [math]::Round((Get-Random -Minimum 1.0 -Maximum 6.0), 2)
+    temperature      = Resolve-Value $Temperature 24.0 29.0 2
+    ph               = Resolve-Value $Ph 6.8 7.8 2
+    oxygen           = $oxygenValue
+    dissolved_oxygen = $oxygenValue
+    turbidity        = Resolve-Value $Turbidity 1.0 6.0 2
     nitrite          = [math]::Round((Get-Random -Minimum 0.0 -Maximum 0.4), 3)
     ammonia          = [math]::Round((Get-Random -Minimum 0.0 -Maximum 0.4), 3)
 }

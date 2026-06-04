@@ -107,3 +107,30 @@ def test_measurement_breaches_pond_override_and_creates_alert(client, admin_head
     assert body["analysis"]["is_anomaly"] is True
     assert body["alert"] is not None
     assert body["alert"]["pond_id"] == "pond-001"
+
+
+# ── Phase 15: end-to-end settings-driven alert validation (pond-004) ─────────
+# Mirrors docs/SETTINGS_ALERTS_VALIDATION.md. pond-004 belongs to the demo owner
+# "finca", who has write access to it.
+
+def _pond004_measurement(ph, turbidity=20.0):
+    return {"pond_id": "pond-004", "temperature": 28.0, "ph": ph, "oxygen": 6.0, "turbidity": turbidity}
+
+
+def test_pond004_out_of_range_measurement_creates_alert(client, finca_headers):
+    client.put("/settings/ponds/pond-004", headers=finca_headers, json={"ph_max": 7.6, "turbidity_max": 30.0})
+    response = client.post("/measurements", headers=finca_headers, json=_pond004_measurement(8.2))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["analysis"]["is_anomaly"] is True
+    assert body["alert"] is not None
+    assert body["alert"]["pond_id"] == "pond-004"
+
+
+def test_pond004_in_range_measurement_creates_no_alert(client, finca_headers):
+    client.put("/settings/ponds/pond-004", headers=finca_headers, json={"ph_max": 7.6, "turbidity_max": 30.0})
+    response = client.post("/measurements", headers=finca_headers, json=_pond004_measurement(7.2, turbidity=25.0))
+    assert response.status_code == 200
+    body = response.json()
+    assert body["analysis"]["is_anomaly"] is False
+    assert body["alert"] is None
