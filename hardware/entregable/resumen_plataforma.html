@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>AquaGuardian v2 — Estado de la plataforma</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+@page{size:A4;margin:11mm 13mm 10mm}
+:root{--fg:#15262a;--muted:#5b6d71;--line:#d5dfe0;--soft:#eef5f6;--water:#0e6977;--water2:#d3eaee;--ok:#1d7a46;--warn:#9a5d00;
+  --display:"Archivo",Arial,sans-serif;--body:"Source Sans 3",Arial,sans-serif;--mono:"JetBrains Mono",Consolas,monospace}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--fg);font:8.6pt/1.38 var(--body);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+header{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5pt solid var(--water);padding-bottom:5pt;margin-bottom:7pt}
+.kick{font:600 7pt var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--water)}
+h1{font:700 17pt/1.1 var(--display);margin:2pt 0 2pt}
+.sub{color:var(--muted);font-size:9pt}
+.urls{font:6.8pt/1.6 var(--mono);color:var(--muted);text-align:right;white-space:nowrap;padding-left:10pt}
+.urls b{color:var(--fg);font-weight:600}
+h2{font:600 9.6pt var(--display);margin:7pt 0 3pt;color:var(--water);text-transform:none}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:5pt;margin-bottom:6pt}
+.kpi{border:1pt solid var(--line);padding:4pt 6pt}
+.kpi .v{font:700 12.5pt var(--display);color:var(--water)}
+.kpi .l{font-size:7.2pt;color:var(--muted);line-height:1.25}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:11pt}
+ul{margin:0 0 3pt;padding-left:11pt}li{margin-bottom:1.2pt}
+table{width:100%;border-collapse:collapse;font-size:7.8pt;margin:2pt 0 4pt}
+th{font:600 6.6pt var(--mono);text-transform:uppercase;color:var(--muted);text-align:left;border-bottom:.8pt solid var(--fg);padding:2pt 4pt}
+td{border-bottom:.5pt solid var(--line);padding:2pt 4pt;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+code{font:7.4pt var(--mono)}
+figure{margin:0 0 4pt}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:var(--mono)}
+.blk{fill:#fff;stroke:#15262a;stroke-width:1.2}.hi{fill:var(--water2);stroke:var(--water);stroke-width:1.4}
+.t{font-size:11px;fill:#15262a}.tb{font-size:11.5px;font-weight:600;fill:#15262a}.ts{font-size:9.5px;fill:#5b6d71}
+.w{stroke:#15262a;stroke-width:1.2;fill:none}
+.box{border:1pt solid var(--line);border-left:3pt solid var(--water);background:var(--soft);padding:5pt 8pt;margin-top:6pt}
+.box p{margin:0}
+.pill{font:600 6.4pt var(--mono);text-transform:uppercase;padding:1pt 3pt;border-radius:2pt}
+.ok{color:var(--ok);background:#e3f2e9}.wa{color:var(--warn);background:#f8ecd8}
+footer{margin-top:5pt;font-size:6.8pt;color:var(--muted);display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="kick">Resumen de una página · estado al 26 de noviembre de 2026</div>
+    <h1>AquaGuardian v2 · lo que ya está construido</h1>
+    <div class="sub">Plataforma web de monitoreo de calidad de agua en producción, validada con datos sintéticos y lista para recibir los sensores de campo.</div>
+  </div>
+  <div class="urls"><b>Web</b> aquaguardian-v2.vercel.app<br><b>API</b> aquaguardian-api-cz91.onrender.com<br><b>Docs</b> …onrender.com/docs</div>
+</header>
+
+<div class="kpis">
+  <div class="kpi"><div class="v">3 servicios</div><div class="l">en producción: web (Vercel), API (Render), PostgreSQL (Neon)</div></div>
+  <div class="kpi"><div class="v">≈ 200</div><div class="l">pruebas automáticas de backend (en CI) + 8 pruebas E2E del frontend (Playwright)</div></div>
+  <div class="kpi"><div class="v">6→3→6</div><div class="l">autoencoder PyTorch entrenado con 6 000 muestras sintéticas</div></div>
+  <div class="kpi"><div class="v">7 patrones</div><div class="l">de falla simulados en el conjunto de entrenamiento; reglas de respaldo siempre activas</div></div>
+  <div class="kpi"><div class="v">4 roles</div><div class="l">admin, propietario, técnico y lector, con permisos por estanque</div></div>
+</div>
+
+<figure>
+  <svg viewBox="0 0 900 118" role="img" aria-label="Arquitectura actual: web en Vercel, API FastAPI en Render con motor de anomalías, base PostgreSQL en Neon; datos sintéticos hoy y sensores LoRaWAN después">
+    <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#15262a"/></marker></defs>
+    <rect class="blk" x="6" y="12" width="150" height="40" rx="3"/><text class="tb" x="81" y="30" text-anchor="middle">Datos sintéticos</text><text class="ts" x="81" y="44" text-anchor="middle">generador + script demo</text>
+    <rect class="blk" x="6" y="66" width="150" height="40" rx="3" stroke-dasharray="4 3"/><text class="tb" x="81" y="84" text-anchor="middle">Sensores LoRaWAN</text><text class="ts" x="81" y="98" text-anchor="middle">siguiente fase</text>
+    <path class="w" d="M156,32 L232,58" marker-end="url(#m)"/><path class="w" d="M156,86 L232,62" stroke-dasharray="4 3" marker-end="url(#m)"/>
+    <text class="ts" x="196" y="40" text-anchor="middle">POST</text><text class="ts" x="196" y="96" text-anchor="middle">POST</text>
+    <rect class="hi" x="234" y="8" width="330" height="102" rx="4"/>
+    <text class="tb" x="246" y="26">API FastAPI · Render</text>
+    <text class="ts" x="246" y="42">auth JWT + RBAC · estanques · mediciones · alertas</text>
+    <text class="ts" x="246" y="55">recomendaciones · ajustes por estanque · observabilidad</text>
+    <rect class="blk" x="246" y="64" width="150" height="38" rx="3"/><text class="t" x="321" y="80" text-anchor="middle">Autoencoder</text><text class="ts" x="321" y="94" text-anchor="middle">PyTorch (local)</text>
+    <path class="w" d="M396,83 L414,83" marker-end="url(#m)"/><path class="w" d="M414,83 L396,83" marker-end="url(#m)"/>
+    <rect class="blk" x="416" y="64" width="138" height="38" rx="3"/><text class="t" x="485" y="80" text-anchor="middle">Reglas</text><text class="ts" x="485" y="94" text-anchor="middle">respaldo (prod.)</text>
+    <path class="w" d="M564,59 L640,59" marker-end="url(#m)"/><text class="ts" x="602" y="52" text-anchor="middle">SQL</text>
+    <rect class="blk" x="642" y="36" width="110" height="46" rx="3"/><text class="tb" x="697" y="56" text-anchor="middle">PostgreSQL</text><text class="ts" x="697" y="71" text-anchor="middle">Neon · Alembic</text>
+    <path class="w" d="M752,59 L776,59" marker-end="url(#m)"/>
+    <rect class="blk" x="778" y="36" width="116" height="46" rx="3"/><text class="tb" x="836" y="56" text-anchor="middle">Web React</text><text class="ts" x="836" y="71" text-anchor="middle">Vercel · móvil</text>
+  </svg>
+</figure>
+
+<div class="cols">
+  <div>
+    <h2>Plataforma web en producción</h2>
+    <ul>
+      <li><b>Acceso seguro:</b> login JWT con bcrypt; 4 roles y permisos por estanque; administración de usuarios con invitación por correo.</li>
+      <li><b>Operación:</b> estanques con estado e historial, ingreso y consulta de mediciones (T, pH, OD, turbidez, amoníaco, nitrito), alertas con resolución y recomendaciones.</li>
+      <li><b>Paneles:</b> dashboard, tendencias, estado por estanque, alertas, dispositivos, ajustes de umbrales por estanque y globales, explicación del riesgo por IA.</li>
+      <li><b>Uso en celular:</b> interfaz adaptada a pantallas móviles (último cambio publicado).</li>
+    </ul>
+    <h2>Ingeniería y calidad</h2>
+    <table>
+      <thead><tr><th>Área</th><th>Implementado</th></tr></thead>
+      <tbody>
+        <tr><td>Despliegue</td><td>Render (Docker) + Vercel + Neon; migraciones Alembic automáticas al desplegar (5 revisiones)</td></tr>
+        <tr><td>Integración continua</td><td>GitHub Actions en cada push: pruebas de backend, importación de la API y compilación del frontend</td></tr>
+        <tr><td>Observabilidad</td><td><code>/health</code>, <code>/ready</code>, <code>/version</code>, <code>/metrics/simple</code>, OpenAPI/Swagger</td></tr>
+        <tr><td>Seguridad</td><td>la API no arranca con secreto JWT débil en producción; endpoints de depuración desactivados; CORS restringido</td></tr>
+        <tr><td>Local</td><td>docker-compose (API + PostgreSQL 16)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div>
+    <h2>Inteligencia artificial con datos sintéticos</h2>
+    <p style="margin:0 0 3pt">Como aún no hay sensores, el modelo se entrenó con un conjunto sintético que reproduce rangos normales de piscicultura tropical y 7 tipos de falla.</p>
+    <table>
+      <tbody>
+        <tr><td>Datos</td><td>5 000 normales + 1 000 anomalías: pH bajo/alto, OD bajo, turbidez alta, NH₃ alto, NO₂ alto, temperatura extrema y falla combinada</td></tr>
+        <tr><td>Modelo</td><td>autoencoder 6→16→8→<b>3</b>→8→16→6, MSE, 80 épocas; aprende solo lo "normal"</td></tr>
+        <tr><td>Decisión</td><td>anomalía si el error de reconstrucción supera el percentil 95 de los datos normales (umbral 1.0002)</td></tr>
+        <tr><td>Severidad</td><td>normal · baja · media · alta, según cuántas veces supera el umbral</td></tr>
+        <tr><td>Respaldo</td><td>motor de reglas (OD &lt; 4 mg/L, pH fuera de 6.5–8.5, etc.) siempre activo; la API nunca falla por el modelo</td></tr>
+      </tbody>
+    </table>
+    <table>
+      <thead><tr><th>Resultado del entrenamiento documentado</th><th class="n">Valor</th></tr></thead>
+      <tbody><tr><td>Umbral de anomalía (p95 del error normal)</td><td class="n">1.000241</td></tr><tr><td>Pérdida de entrenamiento (MSE)</td><td class="n">0.4789</td></tr><tr><td>Error de reconstrucción normal: media / desviación</td><td class="n">0.476 / 0.283</td></tr><tr><td>Muestras de entrenamiento (normales)</td><td class="n">5 000</td></tr></tbody>
+    </table>
+    <p style="margin:0;font-size:7.4pt;color:var(--muted)">Valores de docs/MODEL.md. Por construcción del umbral (p95), cerca del 5 % de las lecturas normales queda por encima; el umbral se recalibrará con datos reales de la finca.</p>
+    <h2>Lo que falta para datos reales</h2>
+    <ul>
+      <li><span class="pill wa">hardware</span> nodos LoRaWAN y puente/salida a internet (documento técnico aparte).</li>
+      <li><span class="pill wa">backend</span> clave por dispositivo, hora real de medición, amoníaco/nitrito opcionales, carga por lotes.</li>
+      <li><span class="pill wa">modelo</span> en producción corre el motor de reglas (límite de tamaño en Render); reentrenar el autoencoder con 4–8 semanas de datos del piloto.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="box"><p><b>En resumen:</b> la parte de software ya está desplegada y probada de punta a punta con datos sintéticos: usuarios, estanques, mediciones, alertas, IA y web móvil. La siguiente fase no reemplaza nada; solo conecta los sensores reales a la misma API y alimenta el modelo con datos de la finca.</p></div>
+<footer><span>AquaGuardian v2 · FastAPI · React · PostgreSQL · PyTorch</span><span>Fuente: repositorio del proyecto (código, pruebas, docs/MODEL.md, ENTREGABLES.md)</span></footer>
+</body>
+</html>

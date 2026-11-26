@@ -1,0 +1,848 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>AquaGuardian — Diseño de hardware LoRaWAN</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=Source+Sans+3:ital,wght@0,400;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+@page { size: A4; margin: 18mm 17mm 20mm 17mm;
+  @bottom-left { content: "AquaGuardian · Diseño de hardware LoRaWAN · Rev. 1.1"; font: 8pt "Source Sans 3", sans-serif; color: #6b7c80; }
+  @bottom-right { content: "Página " counter(page) " de " counter(pages); font: 8pt "Source Sans 3", sans-serif; color: #6b7c80; }
+}
+@page cover { margin: 0; @bottom-left { content: none } @bottom-right { content: none } }
+:root{ --fg:#15262a; --muted:#5b6d71; --line:#d5dfe0; --soft:#eef5f6; --water:#0e6977; --water2:#d3eaee; --net:#a35700; --ok:#1d7a46; --warn:#9a5d00; --bad:#a8322b;
+  --display:"Archivo",Arial,sans-serif; --body:"Source Sans 3",Arial,sans-serif; --mono:"JetBrains Mono",Consolas,monospace; }
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--fg);font:10pt/1.5 var(--body);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3{font-family:var(--display);color:var(--fg);margin:0;break-after:avoid}
+h2{font-size:17pt;font-weight:700;padding-bottom:5pt;border-bottom:1.5pt solid var(--water);margin:0 0 10pt}
+h2 .num{color:var(--water);margin-right:8pt}
+h3{font-size:11.5pt;font-weight:600;margin:14pt 0 5pt}
+p{margin:0 0 7pt;text-align:left;orphans:3;widows:3}
+ul,ol{margin:0 0 8pt;padding-left:16pt}
+li{margin-bottom:3pt}
+code,.mono{font-family:var(--mono);font-size:8.6pt}
+section.ch{break-before:page}
+.cover{page:cover;height:297mm;width:210mm;position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:26mm 22mm 22mm;background:#fff;break-after:page}
+.cover .band{position:absolute;left:0;top:0;bottom:0;width:9mm;background:var(--water)}
+.cover .kicker{font:600 9pt var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--water)}
+.cover h1{font-size:34pt;line-height:1.05;margin:10pt 0 12pt;font-weight:700}
+.cover .sub{font-size:14pt;color:var(--muted);max-width:140mm}
+.cover table{width:auto;border:0;margin:0}
+.cover td{border:0;padding:3pt 18pt 3pt 0;font-size:10pt;vertical-align:top}
+.cover td:first-child{color:var(--muted);font:600 8pt var(--mono);text-transform:uppercase;letter-spacing:.06em;padding-top:5pt}
+.cover .art{margin:8mm 0}
+table{width:100%;border-collapse:collapse;margin:4pt 0 10pt;font-size:9pt;break-inside:auto}
+thead{display:table-header-group}
+tr{break-inside:avoid}
+th{font:600 7.6pt var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:left;border-bottom:1pt solid var(--fg);padding:4pt 6pt}
+td{border-bottom:.5pt solid var(--line);padding:4pt 6pt;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.total td{border-top:1pt solid var(--fg);border-bottom:0;font-weight:700}
+tr.sub td{background:var(--soft);font-weight:600}
+.good{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}.bad{color:var(--bad);font-weight:600}
+figure{margin:6pt 0 12pt;break-inside:avoid}
+figure svg{display:block;width:100%;height:auto;color:var(--fg)}
+figure img{display:block;max-width:100%}
+figcaption{font-size:8.6pt;color:var(--muted);margin-top:5pt}
+figcaption b{color:var(--fg)}
+.box{border:1pt solid var(--line);border-left:3pt solid var(--water);background:var(--soft);padding:8pt 11pt;margin:6pt 0 11pt;break-inside:avoid}
+.box.warn{border-left-color:var(--net);background:#fbf4ea}
+.box p:last-child,.box ul:last-child{margin-bottom:0}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:8pt;margin:8pt 0 12pt}
+.kpi{border:1pt solid var(--line);padding:7pt 9pt}
+.kpi .v{font:700 15pt var(--display);color:var(--water)}
+.kpi .l{font-size:8.2pt;color:var(--muted);line-height:1.3}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:14pt}
+.cols>div{min-width:0}
+.pill{font:600 7pt var(--mono);text-transform:uppercase;letter-spacing:.04em;padding:1.5pt 4pt;border-radius:2pt;white-space:nowrap}
+.pill.ok{color:var(--ok);background:#e3f2e9}.pill.warn{color:var(--warn);background:#f8ecd8}.pill.bad{color:var(--bad);background:#f6e2e0}
+.toc{columns:1;font-size:10.5pt}
+.toc div{display:flex;gap:8pt;border-bottom:.5pt dotted var(--line);padding:4pt 0}
+.toc .n{color:var(--water);font-weight:700;width:18pt}
+.small{font-size:8.6pt;color:var(--muted)}
+/* SVG */
+svg text{font-family:var(--mono)}
+.blk{fill:#fff;stroke:currentColor;stroke-width:1.3}
+.blk.hi{fill:var(--water2);stroke:var(--water);stroke-width:1.6}
+.wire{stroke:currentColor;stroke-width:1.3;fill:none}
+.sig{stroke:var(--water);stroke-width:2;fill:none}
+.t{font-size:12px;fill:currentColor}.ts{font-size:10.5px;fill:var(--muted)}.tb{font-size:12.5px;font-weight:600;fill:currentColor}
+.tv{font-size:12px;fill:var(--water);font-weight:600}
+.grid{stroke:var(--line);stroke-width:1}
+.tick{font-size:11px;fill:var(--muted)}
+.bar{fill:var(--water);opacity:.85}.minmark{stroke:var(--bad);stroke-width:2}
+.need{stroke:var(--net);stroke-width:1.6;stroke-dasharray:5 4}.needlbl{font-size:11px;fill:var(--net)}
+.ground{fill:var(--water2)}.groundline{fill:none;stroke:var(--water);stroke-width:1.6}
+.los{stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4}.los2{stroke:var(--ok);stroke-width:1.5}
+.lbl{font-size:11px;fill:var(--bad)}.lbl2{font-size:11px;fill:var(--ok)}.peak{fill:var(--bad)}
+.cur{fill:var(--water);opacity:.22;stroke:var(--water);stroke-width:1.5}
+.brk{stroke:var(--muted);stroke-width:1.2;fill:none}
+.sheet{border:1pt solid var(--line);padding:8pt 10pt}
+.sheet .hd{display:flex;justify-content:space-between;font:600 7.6pt var(--mono);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);border-bottom:.5pt solid var(--line);padding-bottom:4pt;margin-bottom:6pt}
+.big .sheet svg{max-height:205mm}
+.sheet svg{max-height:88mm;width:auto;max-width:100%;margin:0 auto}
+</style>
+</head>
+<body>
+
+<!-- ===================== PORTADA ===================== -->
+<div class="cover">
+  <div class="band"></div>
+  <div>
+    <div class="kicker">Documento técnico · Rev. 1.1 · 26 de noviembre de 2026</div>
+    <h1>AquaGuardian<br>Monitoreo de calidad de agua con LoRaWAN</h1>
+    <div class="sub">Diseño de hardware, red de radio y verificación para una finca piscícola sin conexión a internet en el piedemonte de la Sierra Nevada de Santa Marta.</div>
+  </div>
+  <div class="art">
+    <svg viewBox="0 0 700 170" role="img" aria-label="Tres nodos de poza envían datos por LoRa a un gateway en la casa">
+      <g fill="none" stroke="#0e6977" stroke-width="1.6">
+        <rect x="10" y="20" width="120" height="34" rx="3" fill="#d3eaee"/><rect x="10" y="68" width="120" height="34" rx="3" fill="#d3eaee"/><rect x="10" y="116" width="120" height="34" rx="3" fill="#d3eaee"/>
+        <path d="M130,37 C220,37 230,85 300,85"/><path d="M130,85 L300,85"/><path d="M130,133 C220,133 230,85 300,85"/>
+        <path d="M200,60 a26,26 0 0 1 0,50" opacity=".5"/><path d="M215,50 a40,40 0 0 1 0,70" opacity=".35"/><path d="M230,40 a54,54 0 0 1 0,90" opacity=".2"/>
+        <rect x="300" y="62" width="140" height="46" rx="3" fill="#fff"/><path d="M440,85 L520,85"/><rect x="520" y="62" width="170" height="46" rx="3" fill="#fff"/>
+      </g>
+      <g font-family="JetBrains Mono, monospace" font-size="12" fill="#15262a">
+        <text x="70" y="41" text-anchor="middle">Poza 1 · 33.4 m³</text><text x="70" y="89" text-anchor="middle">Poza 2 · 14.9 m³</text><text x="70" y="137" text-anchor="middle">Poza 3 · 28.5 m³</text>
+        <text x="370" y="89" text-anchor="middle" font-weight="600">Gateway 915 MHz</text><text x="605" y="89" text-anchor="middle" font-weight="600">Servidor local</text>
+        <text x="480" y="78" text-anchor="middle" font-size="10" fill="#5b6d71">MQTT</text>
+      </g>
+    </svg>
+  </div>
+  <table>
+    <tr><td>Sitio</td><td>Plus Code 6V22+8R, Santa Marta, Magdalena · 11.2009° N, 74.1481° W · 113 m s. n. m.</td></tr>
+    <tr><td>Alcance</td><td>3 pozas (76.7 m³) · temperatura, pH, oxígeno disuelto, turbidez · operación sin internet</td></tr>
+    <tr><td>Radio</td><td>LoRaWAN, banda 902–928 MHz, plan AU915 · red privada con servidor local</td></tr>
+    <tr><td>Software</td><td>Plataforma AquaGuardian v2 (FastAPI + PostgreSQL + React)</td></tr>
+  </table>
+</div>
+
+<!-- ===================== CONTENIDO ===================== -->
+<section>
+  <h2>Contenido</h2>
+  <div class="toc">
+    <div><span class="n">1</span>Resumen ejecutivo</div>
+    <div><span class="n">2</span>Sitio y requisitos</div>
+    <div><span class="n">3</span>Arquitectura del sistema</div>
+    <div><span class="n">4</span>Por qué LoRaWAN y no otra tecnología</div>
+    <div><span class="n">5</span>Enlace de radio y señal</div>
+    <div><span class="n">6</span>Nodo de poza: opción A y opción B</div>
+    <div><span class="n">7</span>Alimentación eléctrica</div>
+    <div><span class="n">8</span>Esquemático del nodo</div>
+    <div><span class="n">9</span>Firmware, ciclo de medición y protocolo</div>
+    <div><span class="n">10</span>Gateway y servidor local</div>
+    <div><span class="n">11</span>Conexión a AquaGuardian y acceso remoto</div>
+    <div><span class="n">12</span>Verificación realizada</div>
+    <div><span class="n">13</span>Presupuesto</div>
+    <div><span class="n">14</span>Instalación, mantenimiento y riesgos</div>
+    <div><span class="n">15</span>Plan de implementación y cambios de software</div>
+    <div><span class="n">A</span>Anexo: alternativa solar evaluada (PVGIS)</div>
+  </div>
+</section>
+
+<!-- 1 -->
+<section class="ch">
+  <h2><span class="num">1</span>Resumen ejecutivo</h2>
+  <p>La finca cría peces en tres pozas pequeñas y no tiene internet. Una caída de oxígeno durante la noche puede matar el lote en pocas horas, y hoy nadie se entera hasta la mañana. Este documento define el hardware para medir el agua de forma continua, transmitir los datos por radio hasta la casa y dar alarma en el sitio, sin depender de internet. Los datos se suben a la plataforma AquaGuardian, donde se ven desde el celular o la web, a través de una salida a internet en la finca o de un puente de radio hasta una casa en Santa Marta (sección 11).</p>
+  <div class="kpis">
+    <div class="kpi"><div class="v">3 nodos</div><div class="l">uno por poza; T, pH, OD y turbidez cada 10 min (5 min de noche)</div></div>
+    <div class="kpi"><div class="v">915 MHz</div><div class="l">LoRaWAN AU915, red privada; 62 ms de aire por mensaje en SF7</div></div>
+    <div class="kpi"><div class="v">21 dB</div><div class="l">margen de enlace a 1 km con vegetación densa; las pozas están más cerca</div></div>
+    <div class="kpi"><div class="v">12 V DC</div><div class="l">alimentación por cable desde la casa con respaldo de batería</div></div>
+  </div>
+  <h3>Decisiones principales</h3>
+  <table>
+    <thead><tr><th>Decisión</th><th>Elección</th><th>Razón corta</th></tr></thead>
+    <tbody>
+      <tr><td>Tecnología de radio</td><td>LoRaWAN, red privada</td><td>alcance de km con miliwatts, funciona sin internet, estándar abierto con varios fabricantes</td></tr>
+      <tr><td>Topología</td><td>nodos → gateway → servidor local → nube cuando haya enlace</td><td>la alarma y el registro no dependen de internet</td></tr>
+      <tr><td>Alimentación de nodos</td><td>12 V DC por cable desde la casa</td><td>la finca tiene red eléctrica; se evita mantener paneles y baterías junto al agua</td></tr>
+      <tr><td>Sensores</td><td>opción A industrial (producción) / opción B DIY (piloto)</td><td>A reduce mantenimiento y falsas lecturas; B permite validar barato</td></tr>
+      <tr><td>Alerta</td><td>sirena en la casa activada localmente</td><td>sin internet, un correo o push no llegaría</td></tr>
+      <tr><td>Acceso remoto</td><td>medir 4G; si no hay, puente LoRa a Santa Marta; si no, Starlink</td><td>el puente evita pagos mensuales; Starlink es el respaldo seguro</td></tr>
+    </tbody>
+  </table>
+  <h3>Inversión estimada</h3>
+  <table>
+    <thead><tr><th>Configuración</th><th class="n">Total aproximado (USD)</th><th>Uso recomendado</th></tr></thead>
+    <tbody>
+      <tr><td>Opción A · sensores industriales RS485, OD óptico</td><td class="n">2 500 – 5 000</td><td>operación permanente</td></tr>
+      <tr><td>Opción B · sensores DFRobot, montaje propio</td><td class="n">1 700 – 3 000</td><td>piloto, aprendizaje, presupuesto limitado</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Más el cable de 12 V según distancia (≈ USD 1.5–3 por metro instalado). Detalle en la sección 13. Costos mensuales de conexión aparte (sección 11). Precios de referencia de noviembre de 2026, sin IVA ni importación; convertir a pesos con la TRM del día.</p>
+  <div class="box"><p><b>Recomendación.</b> Hacer un piloto con un nodo opción B en la Poza 2 (la más pequeña y sensible) junto con el gateway y el servidor local, durante 2 a 4 semanas. Si el piloto confirma alcance y lecturas, instalar los tres nodos definitivos, preferiblemente con sensor de oxígeno óptico.</p></div>
+</section>
+
+<!-- 2 -->
+<section class="ch">
+  <h2><span class="num">2</span>Sitio y requisitos</h2>
+  <h3>Ubicación</h3>
+  <p>El Plus Code <code>6V22+8R Santa Marta</code> corresponde a 11.2009° N, 74.1481° W, unos 8 km al sureste del centro de Santa Marta. El modelo de terreno de PVGIS da 113 m de altitud: zona cálida, con agua a 27–30 °C. A esa temperatura el agua dulce retiene como máximo 7.5–7.8 mg/L de oxígeno, lo que deja poco margen y hace del oxígeno disuelto la variable crítica.</p>
+  <h3>Pozas</h3>
+  <table>
+    <thead><tr><th>Poza</th><th class="n">Largo</th><th class="n">Ancho</th><th class="n">Profundidad</th><th class="n">Área</th><th class="n">Volumen</th></tr></thead>
+    <tbody>
+      <tr><td>Poza 1</td><td class="n">6.95 m</td><td class="n">4.80 m</td><td class="n">1.00 m</td><td class="n">33.4 m²</td><td class="n">33.4 m³</td></tr>
+      <tr><td>Poza 2</td><td class="n">5.90 m</td><td class="n">3.36 m</td><td class="n">0.75 m</td><td class="n">19.8 m²</td><td class="n">14.9 m³</td></tr>
+      <tr><td>Poza 3</td><td class="n">9.30 m</td><td class="n">3.40 m</td><td class="n">0.90 m</td><td class="n">31.6 m²</td><td class="n">28.5 m³</td></tr>
+      <tr class="total"><td>Total</td><td></td><td></td><td></td><td class="n">84.8 m²</td><td class="n">76.7 m³</td></tr>
+    </tbody>
+  </table>
+  <p>Las pozas son pequeñas y someras: un punto de medición por poza es representativo. La Poza 2, con la mitad del volumen de las otras y 75 cm de profundidad, se calienta y pierde oxígeno más rápido; por eso es la candidata para el piloto y la que debe tener el umbral de alarma más estricto. Los sensores van a 35–50 cm de profundidad, a más de 1 m de la entrada de agua y de cualquier aireador.</p>
+  <h3>Variables medidas</h3>
+  <p>El hardware entrega lo que espera la API existente (<code>POST /measurements</code> de AquaGuardian v2):</p>
+  <table>
+    <thead><tr><th>Variable</th><th>Unidad</th><th>Rango útil</th><th>Medición</th><th>Importancia</th></tr></thead>
+    <tbody>
+      <tr><td>Oxígeno disuelto</td><td>mg/L</td><td>0–20</td><td>en línea</td><td>crítica: el peligro es de noche y al amanecer</td></tr>
+      <tr><td>Temperatura</td><td>°C</td><td>0–45</td><td>en línea</td><td>alta: define la saturación de oxígeno</td></tr>
+      <tr><td>pH</td><td>—</td><td>0–14</td><td>en línea</td><td>alta: afecta la toxicidad del amoníaco</td></tr>
+      <tr><td>Turbidez</td><td>NTU</td><td>0–1000</td><td>en línea</td><td>media: indica plancton y sólidos</td></tr>
+      <tr><td>Amoníaco, nitrito</td><td>mg/L</td><td>—</td><td>kit manual semanal</td><td>alta, pero no hay sensor en línea confiable a costo razonable</td></tr>
+    </tbody>
+  </table>
+  <h3>Restricciones de diseño</h3>
+  <ul>
+    <li><b>Sin internet</b> en la finca: el sistema debe operar y alertar de forma autónoma.</li>
+    <li><b>Hay red eléctrica</b> en la casa, con cortes frecuentes: todo lo crítico necesita respaldo.</li>
+    <li><b>Humedad alta y tormentas eléctricas</b>: cajas IP67, desecante, protección contra sobretensión en cables y antenas.</li>
+    <li><b>Mantenimiento por personal de la finca</b>: piezas comunes, calibración simple, sin herramientas especiales.</li>
+  </ul>
+</section>
+
+<!-- 3 -->
+<section class="ch">
+  <h2><span class="num">3</span>Arquitectura del sistema</h2>
+  <figure>
+    <svg viewBox="0 0 900 310" role="img" aria-label="Arquitectura: nodos de poza, gateway, Raspberry Pi con alarma y dashboard local, nube cuando hay enlace">
+      <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <rect class="blk" x="20" y="40" width="150" height="46" rx="4"/><text class="tb" x="95" y="60" text-anchor="middle">Nodo Poza 1</text><text class="ts" x="95" y="76" text-anchor="middle">T · pH · OD · turbidez</text>
+      <rect class="blk" x="20" y="127" width="150" height="46" rx="4"/><text class="tb" x="95" y="147" text-anchor="middle">Nodo Poza 2</text><text class="ts" x="95" y="163" text-anchor="middle">piloto</text>
+      <rect class="blk" x="20" y="214" width="150" height="46" rx="4"/><text class="tb" x="95" y="234" text-anchor="middle">Nodo Poza 3</text><text class="ts" x="95" y="250" text-anchor="middle">T · pH · OD · turbidez</text>
+      <path class="sig" d="M170,63 C230,63 240,150 300,150" marker-end="url(#a1)"/><path class="sig" d="M170,150 L300,150" marker-end="url(#a1)"/><path class="sig" d="M170,237 C230,237 240,150 300,150" marker-end="url(#a1)"/>
+      <text class="ts" x="235" y="140" text-anchor="middle">LoRa 11 B</text><text class="ts" x="235" y="176" text-anchor="middle">cada 10 min</text>
+      <path class="wire" d="M95,260 L95,295 L540,295" stroke-dasharray="4 3"/><text class="ts" x="320" y="290" text-anchor="middle">12 V DC por cable (sección 7)</text>
+      <rect x="290" y="20" width="400" height="255" rx="6" fill="none" stroke="currentColor" stroke-dasharray="3 4" opacity=".5"/>
+      <text class="ts" x="300" y="36">Casa · red eléctrica + respaldo 12 V</text>
+      <rect class="blk" x="305" y="122" width="140" height="56" rx="4"/><text class="tb" x="375" y="145" text-anchor="middle">Gateway LoRaWAN</text><text class="ts" x="375" y="162" text-anchor="middle">network server local</text>
+      <path class="wire" d="M445,150 L495,150" marker-end="url(#a1)"/><text class="ts" x="470" y="142" text-anchor="middle">MQTT</text>
+      <rect class="blk hi" x="497" y="114" width="150" height="72" rx="4"/><text class="tb" x="572" y="138" text-anchor="middle">Raspberry Pi</text><text class="ts" x="572" y="155" text-anchor="middle">cola SQLite</text><text class="ts" x="572" y="170" text-anchor="middle">umbrales locales</text>
+      <path class="wire" d="M572,186 L572,222" marker-end="url(#a1)"/><text class="ts" x="580" y="208">relé</text>
+      <rect class="blk" x="507" y="224" width="130" height="38" rx="4"/><text class="t" x="572" y="247" text-anchor="middle">Sirena / baliza</text>
+      <path class="wire" d="M572,114 L572,72" marker-end="url(#a1)"/><text class="ts" x="580" y="96">HTTP</text>
+      <rect class="blk" x="497" y="34" width="150" height="38" rx="4"/><text class="t" x="572" y="57" text-anchor="middle">Dashboard WiFi</text>
+      <rect class="blk" x="740" y="122" width="140" height="56" rx="4"/><text class="tb" x="810" y="145" text-anchor="middle">API AquaGuardian</text><text class="ts" x="810" y="162" text-anchor="middle">Render + Neon</text>
+      <path class="wire" d="M647,150 L738,150" stroke-dasharray="6 5" marker-end="url(#a1)"/>
+      <text class="ts" x="693" y="140" text-anchor="middle">si hay enlace</text><text class="ts" x="693" y="170" text-anchor="middle">4G / Starlink /</text><text class="ts" x="693" y="184" text-anchor="middle">puente LoRa</text>
+    </svg>
+    <figcaption><b>Figura 1.</b> Todo lo que está dentro del recuadro funciona sin internet. La flecha punteada a la nube es la única que depende de conexión.</figcaption>
+  </figure>
+  <h3>Flujo de un dato</h3>
+  <ol>
+    <li>El nodo despierta, enciende los sensores, espera 45 s a que se estabilicen, toma 5 lecturas de cada variable y se queda con la mediana.</li>
+    <li>Convierte voltajes a unidades físicas con su calibración, arma un paquete binario de 11 bytes y lo transmite por LoRaWAN.</li>
+    <li>El gateway recibe; su network server integrado verifica, descifra y decodifica el paquete y lo publica por MQTT en la red local.</li>
+    <li>La Raspberry Pi guarda la medición con su hora real, compara contra umbrales (por ejemplo, OD &lt; 4 mg/L) y, si hace falta, activa la sirena.</li>
+    <li>Cuando hay enlace a internet (directo o por el puente LoRa), la Pi envía la cola pendiente a la API de AquaGuardian, que alimenta el modelo de anomalías y la app web que el cliente ve en el celular.</li>
+  </ol>
+  <div class="box"><p><b>Principio de diseño: offline primero.</b> Internet es una mejora, no un requisito. Si el enlace cae una semana, la finca sigue viendo los datos en el dashboard local, la alarma sigue funcionando y no se pierde ninguna medición.</p></div>
+</section>
+
+<!-- 4 -->
+<section class="ch">
+  <h2><span class="num">4</span>Por qué LoRaWAN y no otra tecnología</h2>
+  <p>Se evaluaron las alternativas habituales para telemetría rural. La combinación de distancia, consumo, ausencia de internet, costo de operación y madurez del ecosistema favorece a LoRaWAN.</p>
+  <table>
+    <thead><tr><th>Tecnología</th><th>Alcance típico</th><th>Consumo</th><th>¿Necesita internet o operador?</th><th>Costo recurrente</th><th>Veredicto</th></tr></thead>
+    <tbody>
+      <tr><td><b>LoRaWAN privado</b></td><td>2–10 km rural</td><td>muy bajo</td><td>no; servidor local</td><td>ninguno</td><td class="good">elegida</td></tr>
+      <tr><td>LoRa punto a punto</td><td>2–10 km</td><td>muy bajo</td><td>no</td><td>ninguno</td><td>viable, pero sin cifrado, ADR ni gestión estándar; todo a mano</td></tr>
+      <tr><td>WiFi</td><td>50–150 m exterior</td><td>alto</td><td>no</td><td>ninguno</td><td>alcance corto con vegetación; consumo alto</td></tr>
+      <tr><td>Cable RS485 / Ethernet</td><td>hasta 1 200 m</td><td>—</td><td>no</td><td>ninguno</td><td>zanjas, rayos y humedad en cables de datos largos</td></tr>
+      <tr><td>Celular 4G / NB-IoT por nodo</td><td>depende de cobertura</td><td>medio</td><td>sí, operador</td><td>plan por nodo</td><td>no hay cobertura confiable en la finca</td></tr>
+      <tr><td>Zigbee / BLE malla</td><td>10–100 m por salto</td><td>bajo</td><td>no</td><td>ninguno</td><td>necesita repetidores entre pozas y casa</td></tr>
+    </tbody>
+  </table>
+  <h3>Por qué estos parámetros</h3>
+  <table>
+    <thead><tr><th>Parámetro</th><th>Valor</th><th>Justificación</th></tr></thead>
+    <tbody>
+      <tr><td>Banda</td><td>902–928 MHz, plan AU915, sub-banda 2</td><td>banda ISM usada en Colombia; hardware de 915 MHz es común y barato. Confirmar la resolución vigente de la ANE antes de instalar</td></tr>
+      <tr><td>Activación</td><td>OTAA, LoRaWAN 1.0.x</td><td>claves de sesión renovables; la más compatible con gateways y librerías</td></tr>
+      <tr><td>Factor de dispersión</td><td>SF7–SF10, ADR</td><td>SF11–12 superan el límite de 400 ms de permanencia por transmisión de AU915</td></tr>
+      <tr><td>Potencia del nodo</td><td>14 dBm</td><td>sobra margen a escala de finca y alarga la vida de los componentes</td></tr>
+      <tr><td>Uplink</td><td>no confirmado, puerto 2</td><td>un dato perdido se repone a los 10 min; confirmar duplica el tiempo en aire</td></tr>
+      <tr><td>Downlink</td><td>puerto 3, 1 byte</td><td>el servidor cambia el intervalo (5 min de noche, 10 de día) sin reprogramar</td></tr>
+      <tr><td>Network server</td><td>integrado en el gateway o ChirpStack local</td><td>la red funciona completa sin conexión a servicios externos</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 5 -->
+<section class="ch">
+  <h2><span class="num">5</span>Enlace de radio y señal</h2>
+  <h3>Tiempo en el aire</h3>
+  <p>Paquete de aplicación de 11 bytes más 13 bytes de cabecera LoRaWAN (24 bytes PHY), ancho de banda 125 kHz, tasa de código 4/5, preámbulo de 8 símbolos, CRC activo.</p>
+  <table>
+    <thead><tr><th>SF</th><th class="n">Sensibilidad (SX1262)</th><th class="n">Tiempo en aire</th><th class="n">Energía por transmisión</th><th>Permitido en AU915</th></tr></thead>
+    <tbody>
+      <tr><td>SF7</td><td class="n">−124 dBm</td><td class="n">62 ms</td><td class="n">9 mJ</td><td class="good">sí</td></tr>
+      <tr><td>SF8</td><td class="n">−127 dBm</td><td class="n">113 ms</td><td class="n">17 mJ</td><td class="good">sí</td></tr>
+      <tr><td>SF9</td><td class="n">−129.5 dBm</td><td class="n">206 ms</td><td class="n">31 mJ</td><td class="good">sí</td></tr>
+      <tr><td>SF10</td><td class="n">−132.5 dBm</td><td class="n">371 ms</td><td class="n">55 mJ</td><td class="good">sí</td></tr>
+      <tr><td>SF12</td><td class="n">−137 dBm</td><td class="n">1 483 ms</td><td class="n">220 mJ</td><td class="bad">no (&gt; 400 ms)</td></tr>
+    </tbody>
+  </table>
+  <p>Con 3 nodos cada 5 minutos en SF7, el canal está ocupado menos del 0.01 % del tiempo. No hay riesgo de colisiones.</p>
+  <h3>Presupuesto de enlace dentro de la finca</h3>
+  <p>Supuestos: nodo a 14 dBm con antena de 2 dBi; gateway con antena de 5 dBi y 1.5 dB de pérdida en cable; pérdida de espacio libre más modelo de vegetación de Weissberger más 6 dB por humedad y montaje junto al agua. Criterio de diseño: margen de al menos 10 dB.</p>
+  <table>
+    <thead><tr><th class="n">Distancia</th><th class="n">Follaje en la ruta</th><th class="n">Pérdida total</th><th class="n">Señal recibida</th><th class="n">Margen SF7</th><th class="n">Margen SF9</th></tr></thead>
+    <tbody>
+      <tr><td class="n">100 m</td><td class="n">20 m</td><td class="n">85.2 dB</td><td class="n">−66 dBm</td><td class="n good">58 dB</td><td class="n good">64 dB</td></tr>
+      <tr><td class="n">300 m</td><td class="n">50 m</td><td class="n">100.1 dB</td><td class="n">−81 dBm</td><td class="n good">43 dB</td><td class="n good">49 dB</td></tr>
+      <tr><td class="n">500 m</td><td class="n">80 m</td><td class="n">108.7 dB</td><td class="n">−89 dBm</td><td class="n good">35 dB</td><td class="n good">40 dB</td></tr>
+      <tr><td class="n">1 km</td><td class="n">150 m</td><td class="n">122.4 dB</td><td class="n">−103 dBm</td><td class="n good">21 dB</td><td class="n good">27 dB</td></tr>
+      <tr><td class="n">2 km</td><td class="n">250 m</td><td class="n">137.0 dB</td><td class="n">−118 dBm</td><td class="n warn">6.5 dB</td><td class="n good">12 dB</td></tr>
+    </tbody>
+  </table>
+  <p>El terreno alrededor del sitio es suave (83 a 187 m en un radio de 600 m, SRTM 30 m). A distancias de finca el enlace casa–pozas tiene margen amplio incluso en SF7.</p>
+  <h3>Enlace largo hacia Santa Marta</h3>
+  <p>Para el caso de sacar los datos por radio hacia un punto con internet, se analizó la ruta finca → 11.2317° N, 74.1996° W (6.6 km), con 300 puntos de elevación SRTM y zona de Fresnel a 915 MHz.</p>
+  <figure><svg viewBox="0 0 900 250" role="img" aria-label="Perfil del terreno finca a Santa Marta"><line class="grid" x1="50" x2="886" y1="216.0" y2="216.0"/><text class="tick" x="42" y="220.0" text-anchor="end">0</text><line class="grid" x1="50" x2="886" y1="166.5" y2="166.5"/><text class="tick" x="42" y="170.5" text-anchor="end">40</text><line class="grid" x1="50" x2="886" y1="117.0" y2="117.0"/><text class="tick" x="42" y="121.0" text-anchor="end">80</text><line class="grid" x1="50" x2="886" y1="67.5" y2="67.5"/><text class="tick" x="42" y="71.5" text-anchor="end">120</text><line class="grid" x1="50" x2="886" y1="18.0" y2="18.0"/><text class="tick" x="42" y="22.0" text-anchor="end">160</text><text class="tick" x="50.0" y="232" text-anchor="middle">0 km</text><text class="tick" x="176.7" y="232" text-anchor="middle">1 km</text><text class="tick" x="303.3" y="232" text-anchor="middle">2 km</text><text class="tick" x="430.0" y="232" text-anchor="middle">3 km</text><text class="tick" x="556.7" y="232" text-anchor="middle">4 km</text><text class="tick" x="683.3" y="232" text-anchor="middle">5 km</text><text class="tick" x="810.0" y="232" text-anchor="middle">6 km</text><polygon class="ground" points="50.0,216.0 50.0,79.9 52.8,82.3 55.6,83.6 58.4,83.6 61.2,82.3 64.0,83.6 66.8,84.8 69.6,87.3 72.4,89.8 75.2,93.5 78.0,94.7 80.8,94.7 83.6,92.2 86.3,88.5 89.1,83.6 91.9,78.6 94.7,74.9 97.5,73.7 100.3,74.9 103.1,74.9 105.9,76.2 108.7,77.4 111.5,79.9 114.3,82.3 117.1,87.3 119.9,91.0 122.7,91.0 125.5,89.8 128.3,88.5 131.1,87.3 133.9,84.8 136.7,82.3 139.5,81.1 142.3,78.6 145.1,76.2 147.9,73.7 150.7,70.0 153.5,68.7 156.2,68.7 159.0,73.7 161.8,79.9 164.6,87.3 167.4,94.7 170.2,102.2 173.0,107.1 175.8,110.8 178.6,115.8 181.4,117.0 184.2,117.0 187.0,115.8 189.8,113.3 192.6,110.8 195.4,105.9 198.2,100.9 201.0,94.7 203.8,92.2 206.6,89.8 209.4,86.1 212.2,81.1 215.0,77.4 217.8,76.2 220.6,74.9 223.4,74.9 226.1,81.1 228.9,88.5 231.7,96.0 234.5,104.6 237.3,112.0 240.1,115.8 242.9,119.5 245.7,124.4 248.5,130.6 251.3,135.6 254.1,140.5 256.9,144.2 259.7,147.9 262.5,150.4 265.3,152.9 268.1,154.1 270.9,155.4 273.7,156.6 276.5,159.1 279.3,159.1 282.1,159.1 284.9,160.3 287.7,161.5 290.5,161.5 293.3,162.8 296.0,164.0 298.8,166.5 301.6,167.7 304.4,169.0 307.2,169.0 310.0,167.7 312.8,167.7 315.6,166.5 318.4,166.5 321.2,166.5 324.0,167.7 326.8,170.2 329.6,170.2 332.4,170.2 335.2,170.2 338.0,171.5 340.8,172.7 343.6,172.7 346.4,173.9 349.2,175.2 352.0,173.9 354.8,171.5 357.6,170.2 360.4,171.5 363.2,173.9 365.9,175.2 368.7,175.2 371.5,176.4 374.3,176.4 377.1,175.2 379.9,173.9 382.7,172.7 385.5,172.7 388.3,175.2 391.1,173.9 393.9,173.9 396.7,172.7 399.5,172.7 402.3,173.9 405.1,173.9 407.9,173.9 410.7,173.9 413.5,175.2 416.3,176.4 419.1,177.6 421.9,178.9 424.7,180.1 427.5,181.3 430.3,180.1 433.1,178.9 435.8,177.6 438.6,178.9 441.4,178.9 444.2,180.1 447.0,181.3 449.8,182.6 452.6,182.6 455.4,181.3 458.2,180.1 461.0,178.9 463.8,178.9 466.6,178.9 469.4,180.1 472.2,180.1 475.0,180.1 477.8,178.9 480.6,178.9 483.4,180.1 486.2,180.1 489.0,180.1 491.8,181.3 494.6,182.6 497.4,183.8 500.2,185.1 502.9,185.1 505.7,185.1 508.5,183.8 511.3,183.8 514.1,183.8 516.9,182.6 519.7,182.6 522.5,182.6 525.3,181.3 528.1,181.3 530.9,183.8 533.7,185.1 536.5,185.1 539.3,185.1 542.1,183.8 544.9,182.6 547.7,182.6 550.5,183.8 553.3,183.8 556.1,185.1 558.9,186.3 561.7,185.1 564.5,185.1 567.3,183.8 570.1,183.8 572.8,183.8 575.6,182.6 578.4,181.3 581.2,181.3 584.0,181.3 586.8,182.6 589.6,183.8 592.4,183.8 595.2,183.8 598.0,185.1 600.8,186.3 603.6,188.8 606.4,190.0 609.2,190.0 612.0,190.0 614.8,190.0 617.6,190.0 620.4,188.8 623.2,188.8 626.0,188.8 628.8,188.8 631.6,190.0 634.4,191.2 637.2,192.5 640.0,192.5 642.7,191.2 645.5,188.8 648.3,187.5 651.1,186.3 653.9,186.3 656.7,186.3 659.5,187.5 662.3,191.2 665.1,192.5 667.9,193.7 670.7,193.7 673.5,195.0 676.3,195.0 679.1,195.0 681.9,192.5 684.7,193.7 687.5,195.0 690.3,197.4 693.1,196.2 695.9,195.0 698.7,195.0 701.5,193.7 704.3,193.7 707.1,193.7 709.9,193.7 712.6,193.7 715.4,191.2 718.2,190.0 721.0,188.8 723.8,192.5 726.6,196.2 729.4,197.4 732.2,198.7 735.0,201.2 737.8,199.9 740.6,197.4 743.4,193.7 746.2,193.7 749.0,193.7 751.8,193.7 754.6,191.2 757.4,188.8 760.2,188.8 763.0,190.0 765.8,191.2 768.6,191.2 771.4,192.5 774.2,193.7 777.0,195.0 779.8,196.2 782.5,196.2 785.3,197.4 788.1,198.7 790.9,198.7 793.7,199.9 796.5,199.9 799.3,201.2 802.1,202.4 804.9,203.6 807.7,203.6 810.5,204.9 813.3,204.9 816.1,206.1 818.9,203.6 821.7,202.4 824.5,201.2 827.3,199.9 830.1,197.4 832.9,195.0 835.7,195.0 838.5,195.0 841.3,195.0 844.1,196.2 846.9,196.2 849.7,196.2 852.4,197.4 855.2,197.4 858.0,198.7 860.8,199.9 863.6,198.7 866.4,198.7 869.2,196.2 872.0,195.0 874.8,195.0 877.6,196.2 880.4,196.2 883.2,195.0 886.0,192.5 886.0,216.0"/><polyline class="groundline" points="50.0,79.9 52.8,82.3 55.6,83.6 58.4,83.6 61.2,82.3 64.0,83.6 66.8,84.8 69.6,87.3 72.4,89.8 75.2,93.5 78.0,94.7 80.8,94.7 83.6,92.2 86.3,88.5 89.1,83.6 91.9,78.6 94.7,74.9 97.5,73.7 100.3,74.9 103.1,74.9 105.9,76.2 108.7,77.4 111.5,79.9 114.3,82.3 117.1,87.3 119.9,91.0 122.7,91.0 125.5,89.8 128.3,88.5 131.1,87.3 133.9,84.8 136.7,82.3 139.5,81.1 142.3,78.6 145.1,76.2 147.9,73.7 150.7,70.0 153.5,68.7 156.2,68.7 159.0,73.7 161.8,79.9 164.6,87.3 167.4,94.7 170.2,102.2 173.0,107.1 175.8,110.8 178.6,115.8 181.4,117.0 184.2,117.0 187.0,115.8 189.8,113.3 192.6,110.8 195.4,105.9 198.2,100.9 201.0,94.7 203.8,92.2 206.6,89.8 209.4,86.1 212.2,81.1 215.0,77.4 217.8,76.2 220.6,74.9 223.4,74.9 226.1,81.1 228.9,88.5 231.7,96.0 234.5,104.6 237.3,112.0 240.1,115.8 242.9,119.5 245.7,124.4 248.5,130.6 251.3,135.6 254.1,140.5 256.9,144.2 259.7,147.9 262.5,150.4 265.3,152.9 268.1,154.1 270.9,155.4 273.7,156.6 276.5,159.1 279.3,159.1 282.1,159.1 284.9,160.3 287.7,161.5 290.5,161.5 293.3,162.8 296.0,164.0 298.8,166.5 301.6,167.7 304.4,169.0 307.2,169.0 310.0,167.7 312.8,167.7 315.6,166.5 318.4,166.5 321.2,166.5 324.0,167.7 326.8,170.2 329.6,170.2 332.4,170.2 335.2,170.2 338.0,171.5 340.8,172.7 343.6,172.7 346.4,173.9 349.2,175.2 352.0,173.9 354.8,171.5 357.6,170.2 360.4,171.5 363.2,173.9 365.9,175.2 368.7,175.2 371.5,176.4 374.3,176.4 377.1,175.2 379.9,173.9 382.7,172.7 385.5,172.7 388.3,175.2 391.1,173.9 393.9,173.9 396.7,172.7 399.5,172.7 402.3,173.9 405.1,173.9 407.9,173.9 410.7,173.9 413.5,175.2 416.3,176.4 419.1,177.6 421.9,178.9 424.7,180.1 427.5,181.3 430.3,180.1 433.1,178.9 435.8,177.6 438.6,178.9 441.4,178.9 444.2,180.1 447.0,181.3 449.8,182.6 452.6,182.6 455.4,181.3 458.2,180.1 461.0,178.9 463.8,178.9 466.6,178.9 469.4,180.1 472.2,180.1 475.0,180.1 477.8,178.9 480.6,178.9 483.4,180.1 486.2,180.1 489.0,180.1 491.8,181.3 494.6,182.6 497.4,183.8 500.2,185.1 502.9,185.1 505.7,185.1 508.5,183.8 511.3,183.8 514.1,183.8 516.9,182.6 519.7,182.6 522.5,182.6 525.3,181.3 528.1,181.3 530.9,183.8 533.7,185.1 536.5,185.1 539.3,185.1 542.1,183.8 544.9,182.6 547.7,182.6 550.5,183.8 553.3,183.8 556.1,185.1 558.9,186.3 561.7,185.1 564.5,185.1 567.3,183.8 570.1,183.8 572.8,183.8 575.6,182.6 578.4,181.3 581.2,181.3 584.0,181.3 586.8,182.6 589.6,183.8 592.4,183.8 595.2,183.8 598.0,185.1 600.8,186.3 603.6,188.8 606.4,190.0 609.2,190.0 612.0,190.0 614.8,190.0 617.6,190.0 620.4,188.8 623.2,188.8 626.0,188.8 628.8,188.8 631.6,190.0 634.4,191.2 637.2,192.5 640.0,192.5 642.7,191.2 645.5,188.8 648.3,187.5 651.1,186.3 653.9,186.3 656.7,186.3 659.5,187.5 662.3,191.2 665.1,192.5 667.9,193.7 670.7,193.7 673.5,195.0 676.3,195.0 679.1,195.0 681.9,192.5 684.7,193.7 687.5,195.0 690.3,197.4 693.1,196.2 695.9,195.0 698.7,195.0 701.5,193.7 704.3,193.7 707.1,193.7 709.9,193.7 712.6,193.7 715.4,191.2 718.2,190.0 721.0,188.8 723.8,192.5 726.6,196.2 729.4,197.4 732.2,198.7 735.0,201.2 737.8,199.9 740.6,197.4 743.4,193.7 746.2,193.7 749.0,193.7 751.8,193.7 754.6,191.2 757.4,188.8 760.2,188.8 763.0,190.0 765.8,191.2 768.6,191.2 771.4,192.5 774.2,193.7 777.0,195.0 779.8,196.2 782.5,196.2 785.3,197.4 788.1,198.7 790.9,198.7 793.7,199.9 796.5,199.9 799.3,201.2 802.1,202.4 804.9,203.6 807.7,203.6 810.5,204.9 813.3,204.9 816.1,206.1 818.9,203.6 821.7,202.4 824.5,201.2 827.3,199.9 830.1,197.4 832.9,195.0 835.7,195.0 838.5,195.0 841.3,195.0 844.1,196.2 846.9,196.2 849.7,196.2 852.4,197.4 855.2,197.4 858.0,198.7 860.8,199.9 863.6,198.7 866.4,198.7 869.2,196.2 872.0,195.0 874.8,195.0 877.6,196.2 880.4,196.2 883.2,195.0 886.0,192.5"/><line class="los" x1="50.0" y1="77.4" x2="886.0" y2="190.0"/><text class="lbl" x="402.3" y="142.9">antenas de 2 m: la loma corta la línea de vista</text><line class="los2" x1="50.0" y1="48.9" x2="886.0" y2="173.9"/><text class="lbl2" x="402.3" y="91.6">mástil de 25 m: casi despejado</text><circle class="peak" cx="153.5" cy="68.7" r="4"/><text class="tick" x="161.5" y="58.7">loma 119 m a 0.8 km</text><text class="tick" x="54.0" y="117.9">finca 110 m</text><text class="tick" x="886.0" y="180.5" text-anchor="end">destino 19 m</text><text class="tick" x="50" y="10">altura (m s. n. m.)</text></svg>
+    <figcaption><b>Figura 2.</b> Perfil hacia Santa Marta. Una loma a 0.8 km de la finca (119 m) corta la línea de vista con mástiles normales.</figcaption>
+  </figure>
+  <table>
+    <thead><tr><th>Antenas (finca / destino)</th><th class="n">Pérdida por difracción</th><th class="n">Señal recibida</th><th class="n">Margen SF9</th></tr></thead>
+    <tbody>
+      <tr><td>2 m / 2 m</td><td class="n">17.8 dB</td><td class="n">−100 dBm</td><td class="n">30 dB</td></tr>
+      <tr><td>8 m / 15 m</td><td class="n">14.5 dB</td><td class="n">−97 dBm</td><td class="n">33 dB</td></tr>
+      <tr><td>25 m / 15 m</td><td class="n">6.3 dB</td><td class="n">−88 dBm</td><td class="n">41 dB</td></tr>
+    </tbody>
+  </table>
+  <div class="box warn"><p>Estos márgenes no descuentan árboles ni edificios cerca del destino, que pueden restar 10–30 dB. El enlace largo es posible pero debe confirmarse con una prueba de campo antes de depender de él. Un estudio de Radio Mobile de la misma ruta a 146 MHz dio 14.9 dB de obstrucción, consistente con este cálculo (11.7 dB a esa frecuencia).</p></div>
+</section>
+
+<!-- 6 -->
+<section class="ch">
+  <h2><span class="num">6</span>Nodo de poza: opción A y opción B</h2>
+  <p>Las dos opciones usan la misma red, el mismo gateway y el mismo formato de datos. Difieren en la calidad de los sensores, el trabajo de integración y el mantenimiento.</p>
+  <table>
+    <thead><tr><th></th><th>Opción A · industrial</th><th>Opción B · DIY</th></tr></thead>
+    <tbody>
+      <tr><td><b>Sensores</b></td><td>RS485/Modbus a 12 V, sellados de fábrica, entregan el valor ya calculado</td><td>placas analógicas DFRobot; el firmware convierte voltaje a unidades</td></tr>
+      <tr><td><b>Nodo</b></td><td>Dragino RS485-LN o RAK WisBlock (RAK4631 + RAK5802)</td><td>Heltec WiFi LoRa 32 V3 (ESP32-S3 + SX1262)</td></tr>
+      <tr><td><b>Oxígeno</b></td><td>óptico (luminiscente): sin membrana ni electrolito</td><td>galvánico: membrana y electrolito cada 1–3 meses</td></tr>
+      <tr><td><b>Interferencia entre sondas</b></td><td>resuelta por el bus RS485</td><td>requiere aisladores de señal en pH y OD</td></tr>
+      <tr><td><b>Turbidez</b></td><td>sensor sumergible 0–1000 NTU</td><td>sensor de laboratorio sellado con resina; indicativo</td></tr>
+      <tr><td><b>Programación</b></td><td>configuración por comandos AT</td><td>firmware propio (ya escrito y probado, sección 9)</td></tr>
+      <tr><td><b>Precisión y riesgo en campo</b></td><td>buena y estable; riesgo bajo</td><td>aceptable con calibración frecuente; riesgo medio (filtraciones, deriva)</td></tr>
+      <tr><td><b>Costo por poza</b></td><td>USD 610 – 1 110</td><td>USD 345 – 445</td></tr>
+    </tbody>
+  </table>
+  <div class="box"><p><b>Punto medio recomendable.</b> Si el presupuesto no alcanza para la opción A completa, usar la opción B con sensor de oxígeno óptico RS485 (unos USD 80–250 más por poza). El oxígeno es la variable que protege a los peces y la que más mantenimiento exige en versión galvánica.</p></div>
+  <div class="cols">
+    <div>
+      <h3>Opción A · por poza</h3>
+      <table>
+        <thead><tr><th>Componente</th><th class="n">USD</th></tr></thead>
+        <tbody>
+          <tr><td>Nodo LoRaWAN con RS485 (915 MHz)</td><td class="n">60–90</td></tr>
+          <tr><td>OD óptico + temperatura, RS485</td><td class="n">250–450</td></tr>
+          <tr><td>pH industrial RS485, compensado</td><td class="n">100–200</td></tr>
+          <tr><td>Turbidez RS485</td><td class="n">150–300</td></tr>
+          <tr><td>Caja IP67, prensaestopas, desecante</td><td class="n">25–40</td></tr>
+          <tr><td>Protección de entrada y regulador</td><td class="n">10–15</td></tr>
+          <tr><td>Soporte PVC y anclaje</td><td class="n">15</td></tr>
+          <tr class="total"><td>Total por poza</td><td class="n">610–1 110</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div>
+      <h3>Opción B · por poza</h3>
+      <table>
+        <thead><tr><th>Componente</th><th class="n">USD</th></tr></thead>
+        <tbody>
+          <tr><td>Heltec WiFi LoRa 32 V3 (915 MHz)</td><td class="n">20–40</td></tr>
+          <tr><td>DS18B20 sumergible</td><td class="n">3–5</td></tr>
+          <tr><td>pH V2 + sonda industrial SEN0169-V2</td><td class="n">60–90</td></tr>
+          <tr><td>OD galvánico SEN0237</td><td class="n">170–200</td></tr>
+          <tr><td>Turbidez SEN0189 + resina</td><td class="n">10–15</td></tr>
+          <tr><td>Aisladores DFR0504 × 2</td><td class="n">30</td></tr>
+          <tr><td>Caja IP67, protección, buck, pasivos</td><td class="n">35–50</td></tr>
+          <tr><td>Soporte PVC y anclaje</td><td class="n">15</td></tr>
+          <tr class="total"><td>Total por poza</td><td class="n">345–445</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</section>
+
+<!-- 7 -->
+<section class="ch">
+  <h2><span class="num">7</span>Alimentación eléctrica</h2>
+  <p>La finca tiene red eléctrica. Los nodos se alimentan con 12 V DC por cable desde la casa, sin paneles solares ni baterías junto a las pozas. Se descartó llevar 120 V al borde del agua por seguridad de personas y peces.</p>
+  <figure>
+    <svg viewBox="0 0 900 190" role="img" aria-label="Red de la casa, fuente de 12 voltios con batería, cable de 12 voltios a la caja del nodo">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <rect class="blk" x="10" y="60" width="130" height="60" rx="4"/><text class="tb" x="75" y="86" text-anchor="middle">Red 120 V</text><text class="ts" x="75" y="104" text-anchor="middle">casa</text>
+      <path class="wire" d="M140,90 L188,90" marker-end="url(#ar)"/>
+      <rect class="blk hi" x="190" y="45" width="190" height="90" rx="4"/><text class="tb" x="285" y="72" text-anchor="middle">Fuente 12 V con respaldo</text><text class="ts" x="285" y="92" text-anchor="middle">cargador 12 V</text><text class="ts" x="285" y="108" text-anchor="middle">+ LiFePO4 12 V 40 Ah</text><text class="ts" x="285" y="124" text-anchor="middle">gateway + Pi + 3 nodos</text>
+      <path class="wire" d="M380,90 L478,90" marker-end="url(#ar)"/><text class="ts" x="429" y="80" text-anchor="middle">cable 2×1.5 mm²</text><text class="ts" x="429" y="108" text-anchor="middle">enterrado en tubo</text>
+      <rect x="480" y="20" width="410" height="150" rx="6" fill="none" stroke="currentColor" stroke-dasharray="3 4" opacity=".5"/>
+      <text class="ts" x="490" y="36">caja IP67 junto a la poza</text>
+      <rect class="blk" x="495" y="62" width="110" height="56" rx="4"/><text class="tb" x="550" y="86" text-anchor="middle">Protección</text><text class="ts" x="550" y="104" text-anchor="middle">PTC · SS34 · TVS</text>
+      <path class="wire" d="M605,90 L633,90" marker-end="url(#ar)"/>
+      <rect class="blk" x="635" y="62" width="100" height="56" rx="4"/><text class="tb" x="685" y="86" text-anchor="middle">Buck</text><text class="ts" x="685" y="104" text-anchor="middle">12 → 5 V</text>
+      <path class="wire" d="M735,90 L763,90" marker-end="url(#ar)"/>
+      <rect class="blk hi" x="765" y="62" width="112" height="56" rx="4"/><text class="tb" x="821" y="86" text-anchor="middle">Heltec V3</text><text class="ts" x="821" y="104" text-anchor="middle">+ sensores</text>
+    </svg>
+    <figcaption><b>Figura 3.</b> Una sola fuente de 12 V con batería en la casa alimenta gateway, Raspberry Pi y los tres nodos.</figcaption>
+  </figure>
+  <h3>Consumo y respaldo</h3>
+  <table>
+    <thead><tr><th>Carga</th><th class="n">Promedio</th><th class="n">Energía diaria</th></tr></thead>
+    <tbody>
+      <tr><td>Gateway LoRaWAN</td><td class="n">≈ 5 W</td><td class="n">120 Wh</td></tr>
+      <tr><td>Raspberry Pi 4</td><td class="n">≈ 4 W</td><td class="n">96 Wh</td></tr>
+      <tr><td>3 nodos opción B (cada 5 min, peor caso)</td><td class="n">≈ 0.3 W</td><td class="n">7 Wh</td></tr>
+      <tr><td>3 nodos opción A (cada 5 min, peor caso)</td><td class="n">≈ 1.3 W</td><td class="n">31 Wh</td></tr>
+      <tr class="total"><td>Total con opción A</td><td class="n">≈ 10.3 W</td><td class="n">≈ 250 Wh</td></tr>
+    </tbody>
+  </table>
+  <p>Una LiFePO4 de 12.8 V y 40 Ah (512 Wh, 80 % utilizable) da unas 39 horas de operación completa sin red. Si solo se respaldan los nodos y la sirena, la autonomía pasa de una semana. El Starlink, si se instala, no se conecta al respaldo: la Pi guarda en cola lo que ocurra durante un corte.</p>
+  <h3>Caída de tensión en el cable</h3>
+  <table>
+    <thead><tr><th>Distancia casa–poza</th><th class="n">Resistencia ida y vuelta</th><th class="n">Caída a 0.15 A</th><th class="n">Llega al nodo</th></tr></thead>
+    <tbody>
+      <tr><td>50 m</td><td class="n">1.2 Ω</td><td class="n">0.18 V</td><td class="n good">≈ 12.6 V</td></tr>
+      <tr><td>100 m</td><td class="n">2.4 Ω</td><td class="n">0.36 V</td><td class="n good">≈ 12.4 V</td></tr>
+      <tr><td>200 m</td><td class="n">4.8 Ω</td><td class="n">0.73 V</td><td class="n good">≈ 12.1 V</td></tr>
+    </tbody>
+  </table>
+  <p>El pico real de un nodo es menor de 0.1 A a 12 V; la tabla usa 0.15 A como margen. El regulador MP1584 acepta 4.5–28 V. Para la opción A, cuyos sensores trabajan a 12 V, conviene cable de 2.5 mm² por encima de 150 m.</p>
+  <h3>Protecciones en cada nodo</h3>
+  <ul>
+    <li><b>F1, PTC 0.5 A:</b> limita la corriente ante un corto en el nodo o en el cable; se rearma solo.</li>
+    <li><b>D1, Schottky SS34:</b> protege contra la conexión invertida de la bornera; caída de 0.4 V.</li>
+    <li><b>D2, TVS SMBJ15A:</b> recorta los picos inducidos en el cable largo por descargas atmosféricas cercanas.</li>
+    <li><b>R1/R2 hacia GPIO2:</b> el nodo reporta el voltaje que le llega; si falta, deja de transmitir y la Pi lo detecta.</li>
+  </ul>
+</section>
+
+<!-- 8 -->
+<section class="ch">
+  <h2><span class="num">8</span>Esquemático del nodo (opción B)</h2>
+  <p>Cuatro hojas unidas por etiquetas de red (en naranja), como en un proyecto de KiCad: <code>+12V</code>, <code>+5V</code>, <code>+5V_SENS</code>, <code>3V3</code>. Las señales que llegan a pines del microcontrolador se marcan en azul.</p>
+  <figure class="sheet"><div class="hd"><span>Hoja 1 de 5</span><span>Entrada 12 V DC, protección y regulador</span></div><svg role="img" aria-label="Entrada 12 V DC, protección y regulador" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en" viewBox="-69.04 -51.4 809.0720000000001 277.03999999999996"><polygon points="128.7,-9 141.3,-0 128.7,9 " style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><polygon points="171,51.3 180,38.7 189,51.3 " style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,-0.0 L 27,-0 L 27,-9 L 63,-9 L 63,9 L 27,9 L 27,-0 M 63,-0 L 90,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 27.0,-0.0 L 63,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 90.0,-0.0 L 128.7,-0 M 141.3,-9 L 141.3,9 M 141.3,-0 L 180,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 141.29999999999998,-9.0 L 137.7,-9 L 137.7,-5.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 141.29999999999998,9.0 L 144.9,9 L 144.9,5.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 180.0,-0.0 L 226.8,-0 L 273.6,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 273.59999999999997,-0.0 L 320.4,-0 L 367.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 367.2,-0.0 L 412.2,-0 L 457.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 475.2,46.800000000000004 L 619.2,46.8 L 619.2,-46.8 L 475.2,-46.8 L 475.2,46.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 475.2,-0.0 L 457.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 619.1999999999999,-0.0 L 637.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 547.1999999999999,46.800000000000004 L 547.2,64.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 547.1999999999999,64.8 L 547.2,79.2 L 538.2,79.2 L 556.2,79.2 M 540.9,83.52 L 553.5,83.52 M 545.4,87.84 L 549,87.84" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 637.1999999999999,-0.0 L 655.2,-0 L 673.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 673.1999999999999,-0.0 L 673.2,41.76 M 682.2,41.76 L 664.2,41.76 M 682.2,48.24 L 664.2,48.24 M 673.2,48.24 L 673.2,90" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 673.1999999999999,90.0 L 673.2,104.4 L 664.2,104.4 L 682.2,104.4 M 666.9,108.72 L 679.5,108.72 M 671.4,113.04 L 675,113.04" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 673.1999999999999,-0.0 L 691.2,-0 L 709.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 180.0,-0.0 L 180,38.7 M 171,38.7 L 189,38.7 M 180,51.3 L 180,90" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 192.6,35.1 L 189,38.7" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 167.39999999999998,42.300000000000004 L 171,38.7" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 179.99999999999997,90.0 L 180,104.4 L 171,104.4 L 189,104.4 M 173.7,108.72 L 186.3,108.72 M 178.2,113.04 L 181.8,113.04" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 273.59999999999997,-0.0 L 273.6,41.76 M 282.6,41.76 L 264.6,41.76 M 282.6,48.24 L 264.6,48.24 M 273.6,48.24 L 273.6,90" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 273.59999999999997,90.0 L 273.6,104.4 L 264.6,104.4 L 282.6,104.4 M 267.3,108.72 L 279.9,108.72 M 271.8,113.04 L 275.4,113.04" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 367.2,-0.0 L 367.2,27 L 376.2,30 L 358.2,36 L 376.2,42 L 358.2,48 L 376.2,54 L 358.2,60 L 367.2,63 L 367.2,90" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 367.2,90.0 L 367.2,117 L 376.2,120 L 358.2,126 L 376.2,132 L 358.2,138 L 376.2,144 L 358.2,150 L 367.2,153 L 367.2,180" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 367.2,180.0 L 367.2,194.4 L 358.2,194.4 L 376.2,194.4 M 360.9,198.72 L 373.5,198.72 M 365.4,203.04 L 369,203.04" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 367.2,90.0 L 392.4,90 L 417.6,90" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 417.59999999999997,90.0 L 417.6,131.76 M 426.6,131.76 L 408.6,131.76 M 426.6,138.24 L 408.6,138.24 M 417.6,138.24 L 417.6,180" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 417.59999999999997,180.0 L 417.6,194.4 L 408.6,194.4 L 426.6,194.4 M 411.3,198.72 L 423.9,198.72 M 415.8,203.04 L 419.4,203.04" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 417.59999999999997,90.0 L 439.2,90 L 460.8,90" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,162.0 L -0,180 L -0,198" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -6.613092715395707e-15,198.0 L -0,212.4 L -9,212.4 L 9,212.4 M -6.3,216.72 L 6.3,216.72 M -1.8,221.04 L 1.8,221.04" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><text x="45.0" y="-34.6" dominant-baseline="ideographic" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="45.0" dy="11">F1</tspan><tspan x="45.0" dy="11">PTC 0.5 A</tspan></text><text x="135.0" y="-34.6" dominant-baseline="ideographic" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="135.0" dy="11">D1 SS34</tspan><tspan x="135.0" dy="11">polaridad</tspan></text><text x="480.59999999999997" y="-14.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="480.59999999999997" dy="14">VIN</tspan></text><text x="613.8" y="-14.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="613.8" dy="14">VOUT</tspan></text><text x="547.1999999999999" y="27.400000000000006" dominant-baseline="ideographic" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="547.1999999999999" dy="14">GND</tspan></text><text x="572.4" y="-35.2" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="572.4" dy="10">U1  buck 12→5 V</tspan></text><text x="550.8" y="109.80000000000001" dominant-baseline="central" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="550.8" dy="9">MP1584, 1 A</tspan></text><text x="679.68" y="19.983999999999995" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="679.68" dy="14">+</tspan></text><text x="685.8000000000001" y="28.5" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="685.8000000000001" dy="11">C2</tspan><tspan x="685.8000000000001" dy="11">100 µF</tspan></text><text x="196.2" y="28.5" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="196.2" dy="11">D2</tspan><tspan x="196.2" dy="11">SMBJ15A</tspan></text><text x="280.08" y="19.983999999999995" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="280.08" dy="14">+</tspan></text><text x="286.2" y="23.0" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="286.2" dy="11">C1</tspan><tspan x="286.2" dy="11">100 µF</tspan><tspan x="286.2" dy="11">25 V</tspan></text><text x="379.79999999999995" y="28.5" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="379.79999999999995" dy="11">R1</tspan><tspan x="379.79999999999995" dy="11">100k</tspan></text><text x="379.79999999999995" y="118.5" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="379.79999999999995" dy="11">R2</tspan><tspan x="379.79999999999995" dy="11">22k</tspan></text><text x="430.2" y="118.5" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="430.2" dy="11">C3</tspan><tspan x="430.2" dy="11">100 nF</tspan></text><circle cx="0" cy="-0" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-6.3" y="-20.0" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="-6.3" dy="10">J1 +12V</tspan><tspan x="-6.3" dy="10">(cable desde</tspan><tspan x="-6.3" dy="10">la casa)</tspan></text><circle cx="180" cy="-0" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="273.6" cy="-0" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="367.2" cy="-0" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="673.2" cy="-0" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="709.2" cy="-0" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="715.5" y="-11.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="715.5" dy="11">+5V</tspan></text><circle cx="367.2" cy="90" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="417.6" cy="90" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="460.8" cy="90" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="467.09999999999997" y="79.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="467.09999999999997" dy="11">GPIO2 (V_IN ÷ 5.55)</tspan></text><circle cx="0" cy="162" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-6.3" y="152.0" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="-6.3" dy="10">J1 GND</tspan></text></svg><figcaption>El fusible PTC y el diodo SS34 protegen contra corto y polaridad invertida; el TVS recorta picos del cable. R1/R2 permiten al ESP32 vigilar la alimentación.</figcaption></figure>
+  <figure class="sheet"><div class="hd"><span>Hoja 2 de 5</span><span>Interruptor de alimentación de sensores</span></div><svg role="img" aria-label="Interruptor de alimentación de sensores" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en" viewBox="-442.22800000000007 -21.9 598.8980000000001 292.53999999999996"><circle cx="-34.2" cy="63" r="4.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;" /><path d="M 0.0,-0.0 L -0,18 L -0,36" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -6.613092715395707e-15,90.0 L -0,75 L -24,75 L -24,51 L -0,51 L -0,36" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -30.000000000000007,74.99999999999999 L -30,51" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -49.20000000000001,63.0 L -38.4,63" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -6.613092715395707e-15,90.0 L -0,108 L -0,126" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -1.3226185430791413e-14,126.0 L 45,126 L 90,126" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -1.3226185430791413e-14,126.0 L -0,167.76 M 9,167.76 L -9,167.76 M 9,174.24 L -9,174.24 M -0,174.24 L -0,216" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -2.975891721928068e-14,216.0 L -0,230.4 L -9,230.4 L 9,230.4 M -6.3,234.72 L 6.3,234.72 M -1.8,239.04 L 1.8,239.04" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -6.613092715395707e-15,36.0 L -63,36 L -126,36" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -126.0,35.999999999999986 L -117,39 L -135,45 L -117,51 L -135,57 L -117,63 L -135,69 L -126,72" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -126.0,71.99999999999999 L -87.6,72 L -49.2,72" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -126.0,71.99999999999999 L -126,99 L -126,126" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -126.00000000000001,180.0 L -126,165 L -150,165 L -150,141 L -126,141 L -126,126" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -156.00000000000003,165.0 L -156,141" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -175.20000000000002,153.0 L -156,153" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -126.00000000000001,180.0 L -126,194.4 L -135,194.4 L -117,194.4 M -132.3,198.72 L -119.7,198.72 M -127.8,203.04 L -124.2,203.04" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -175.20000000000002,153.0 L -189.6,153 L -204,153" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -204.0,153.0 L -231,153 L -234,162 L -240,144 L -246,162 L -252,144 L -258,162 L -264,144 L -267,153 L -294,153" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -294.00000000000006,153.0 L -303,153 L -312,153" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -204.0,153.0 L -204,180 L -195,183 L -213,189 L -195,195 L -213,201 L -195,207 L -213,213 L -204,216 L -204,243" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -204.00000000000006,243.0 L -204,257.4 L -213,257.4 L -195,257.4 M -210.3,261.72 L -197.7,261.72 M -205.8,266.04 L -202.2,266.04" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><text x="21.599999999999994" y="46.60000000000001" dominant-baseline="ideographic" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="21.599999999999994" dy="10">Q1 AO3401</tspan><tspan x="21.599999999999994" dy="10">P-MOSFET</tspan></text><text x="12.599999999999977" y="154.5" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="12.599999999999977" dy="11">C4</tspan><tspan x="12.599999999999977" dy="11">10 µF</tspan></text><text x="-113.4" y="37.499999999999986" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="-113.4" dy="11">R3</tspan><tspan x="-113.4" dy="11">100k</tspan></text><text x="-108.00000000000001" y="146.6" dominant-baseline="ideographic" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-108.00000000000001" dy="10">Q2 2N7002</tspan></text><text x="-249.0" y="129.4" dominant-baseline="ideographic" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-249.0" dy="11">R4 1k</tspan></text><text x="-191.40000000000003" y="181.5" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="-191.40000000000003" dy="11">R5</tspan><tspan x="-191.40000000000003" dy="11">100k</tspan></text><circle cx="0" cy="-0" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="0.0" y="-17.3" dominant-baseline="ideographic" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="0.0" dy="11">+5V</tspan></text><circle cx="-0" cy="36" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="-0" cy="126" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="90" cy="126" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="96.29999999999998" y="115.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="96.29999999999998" dy="11">+5V_SENS</tspan></text><circle cx="-126" cy="72" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="-204" cy="153" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="-312" cy="153" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-318.30000000000007" y="142.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="-318.30000000000007" dy="11">GPIO47 (SENSOR_EN)</tspan></text></svg><figcaption>GPIO47 = 0: R3 mantiene Q1 apagado y los sensores sin energía. GPIO47 = 1: Q2 conduce, baja la compuerta de Q1 y aparece +5V_SENS.</figcaption></figure>
+</section>
+<section class="ch big">
+  <figure class="sheet"><div class="hd"><span>Hoja 3 de 5</span><span>Acondicionamiento de sensores</span></div><svg role="img" aria-label="Acondicionamiento de sensores" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en" viewBox="-130.6 -83.1 434.336 629.1399999999999"><path d="M 0.0,-0.0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -126.0,25.2 L -18,25.2 L -18,-25.2 L -126,-25.2 L -126,25.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,-0.0 L 0,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,-25.2 L -72,-43.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,25.2 L -72,43.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,-0.0 L 21.6,-0 L 43.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 61.199999999999996,25.2 L 154.8,25.2 L 154.8,-25.2 L 61.2,-25.2 L 61.2,25.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 61.199999999999996,-0.0 L 43.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 154.79999999999998,-0.0 L 172.8,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 108.0,-25.2 L 108,-43.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 108.0,25.2 L 108,43.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 172.79999999999998,-0.0 L 201.6,-0 L 230.4,-0" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 108.0,-43.199999999999996 L 108,-52.2 L 108,-61.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 108.0,43.199999999999996 L 108,57.6 L 99,57.6 L 117,57.6 M 101.7,61.92 L 114.3,61.92 M 106.2,66.24 L 109.8,66.24" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,-43.199999999999996 L -72,-52.2 L -72,-61.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,43.199999999999996 L -72,57.6 L -81,57.6 L -63,57.6 M -78.3,61.92 L -65.7,61.92 M -73.8,66.24 L -70.2,66.24" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,151.20000000000002" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -126.0,176.4 L -18,176.4 L -18,126 L -126,126 L -126,176.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,151.20000000000002 L 0,151.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,126.0 L -72,108" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,176.4 L -72,194.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,151.20000000000002 L 21.6,151.2 L 43.2,151.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 61.199999999999996,176.4 L 154.8,176.4 L 154.8,126 L 61.2,126 L 61.2,176.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 61.199999999999996,151.20000000000002 L 43.2,151.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 154.79999999999998,151.20000000000002 L 172.8,151.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 108.0,126.0 L 108,108" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 108.0,176.4 L 108,194.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 172.79999999999998,151.20000000000002 L 201.6,151.2 L 230.4,151.2" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 108.0,108.0 L 108,99 L 108,90" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 108.0,194.4 L 108,208.8 L 99,208.8 L 117,208.8 M 101.7,213.12 L 114.3,213.12 M 106.2,217.44 L 109.8,217.44" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,108.0 L -72,99 L -72,90" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,194.4 L -72,208.8 L -81,208.8 L -63,208.8 M -78.3,213.12 L -65.7,213.12 M -73.8,217.44 L -70.2,217.44" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -126.0,334.79999999999995 L -18,334.8 L -18,284.4 L -126,284.4 L -126,334.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,309.59999999999997 L 0,309.6" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,284.4 L -72,266.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,334.79999999999995 L -72,352.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,266.4 L -72,257.4 L -72,248.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,352.79999999999995 L -72,367.2 L -81,367.2 L -63,367.2 M -78.3,371.52 L -65.7,371.52 M -73.8,375.84 L -70.2,375.84" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,309.59999999999997 L 27,309.6 L 30,300.6 L 36,318.6 L 42,300.6 L 48,318.6 L 54,300.6 L 60,318.6 L 63,309.6 L 90,309.6" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 90.0,309.59999999999997 L 126,309.6 L 162,309.6" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 90.0,309.59999999999997 L 90,336.6 L 99,339.6 L 81,345.6 L 99,351.6 L 81,357.6 L 99,363.6 L 81,369.6 L 90,372.6 L 90,399.6" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 89.99999999999999,399.59999999999997 L 90,414 L 81,414 L 99,414 M 83.7,418.32 L 96.3,418.32 M 88.2,422.64 L 91.8,422.64" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 90.0,309.59999999999997 L 108,309.6 L 126,309.6" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 126.0,309.59999999999997 L 126,351.36 M 135,351.36 L 117,351.36 M 135,357.84 L 117,357.84 M 126,357.84 L 126,399.6" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 125.99999999999999,399.59999999999997 L 126,414 L 117,414 L 135,414 M 119.7,418.32 L 132.3,418.32 M 124.2,422.64 L 127.8,422.64" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -126.0,500.4 L -18,500.4 L -18,450 L -126,450 L -126,500.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,475.2 L 0,475.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,450.0 L -72,432" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,500.4 L -72,518.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,518.4 L -72,532.8 L -81,532.8 L -63,532.8 M -78.3,537.12 L -65.7,537.12 M -73.8,541.44 L -70.2,541.44" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -72.0,432.0 L -72,423 L -72,414" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,475.2 L 27,475.2 L 54,475.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 54.0,475.2 L 102.6,475.2 L 151.2,475.2" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 54.0,475.2 L 54,448.2 L 45,445.2 L 63,439.2 L 45,433.2 L 63,427.2 L 45,421.2 L 63,415.2 L 54,412.2 L 54,385.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><text x="-68.39999999999999" y="-18.599999999999998" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-68.39999999999999" dy="10">Placa pH V2</tspan><tspan x="-68.39999999999999" dy="10">+ sonda SEN0169</tspan></text><text x="111.60000000000001" y="-18.599999999999998" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="111.60000000000001" dy="10">Aislador</tspan><tspan x="111.60000000000001" dy="10">DFR0504</tspan></text><text x="-68.39999999999999" y="132.60000000000002" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-68.39999999999999" dy="10">Placa OD</tspan><tspan x="-68.39999999999999" dy="10">SEN0237</tspan></text><text x="111.60000000000001" y="132.60000000000002" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="111.60000000000001" dy="10">Aislador</tspan><tspan x="111.60000000000001" dy="10">DFR0504</tspan></text><text x="-68.39999999999999" y="286.0" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-68.39999999999999" dy="10">Turbidez</tspan><tspan x="-68.39999999999999" dy="10">SEN0189</tspan><tspan x="-68.39999999999999" dy="10">(0–4.5 V)</tspan></text><text x="45.0" y="286.0" dominant-baseline="ideographic" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="45.0" dy="11">R6 10k</tspan></text><text x="102.6" y="338.09999999999997" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="102.6" dy="11">R7</tspan><tspan x="102.6" dy="11">20k</tspan></text><text x="138.6" y="338.09999999999997" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="138.6" dy="11">C5</tspan><tspan x="138.6" dy="11">100 nF</tspan></text><text x="-68.39999999999999" y="456.59999999999997" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-68.39999999999999" dy="10">DS18B20</tspan><tspan x="-68.39999999999999" dy="10">sumergible</tspan></text><text x="66.60000000000001" y="413.7" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="66.60000000000001" dy="11">R8</tspan><tspan x="66.60000000000001" dy="11">4.7k</tspan></text><circle cx="230.4" cy="-0" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="236.70000000000002" y="-11.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="236.70000000000002" dy="11">GPIO4 (pH)</tspan></text><circle cx="108" cy="-61.2" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="108.0" y="-78.5" dominant-baseline="ideographic" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="108.0" dy="11">+5V_SENS</tspan></text><circle cx="-72" cy="-61.2" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-72.0" y="-76.5" dominant-baseline="ideographic" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-72.0" dy="9">aislado</tspan></text><circle cx="230.4" cy="151.2" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="236.70000000000002" y="140.20000000000002" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="236.70000000000002" dy="11">GPIO5 (OD)</tspan></text><circle cx="108" cy="90" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="108.0" y="72.7" dominant-baseline="ideographic" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="108.0" dy="11">+5V_SENS</tspan></text><circle cx="-72" cy="90" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-72.0" y="74.7" dominant-baseline="ideographic" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-72.0" dy="9">aislado</tspan></text><circle cx="-72" cy="248.4" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-72.0" y="231.1" dominant-baseline="ideographic" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-72.0" dy="11">+5V_SENS</tspan></text><circle cx="90" cy="309.6" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="162" cy="309.6" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="168.29999999999998" y="298.59999999999997" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="168.29999999999998" dy="11">GPIO6 (turbidez)</tspan></text><circle cx="-72" cy="414" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-72.0" y="396.7" dominant-baseline="ideographic" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-72.0" dy="11">3V3</tspan></text><circle cx="54" cy="475.2" r="2.7" style="stroke:black;fill:black;stroke-width:1.4;stroke-dasharray:-;" /><circle cx="151.2" cy="475.2" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="157.5" y="464.2" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="157.5" dy="11">GPIO7 (1-Wire)</tspan></text><circle cx="54" cy="385.2" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="54.00000000000001" y="367.9" dominant-baseline="ideographic" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="54.00000000000001" dy="11">3V3</tspan></text></svg><figcaption>pH y oxígeno pasan por aisladores para que no se interfieran en la misma agua. R6/R7 bajan la turbidez de 4.5 V a 3.0 V. El DS18B20 usa 1-Wire con pull-up de 4.7 kΩ.</figcaption></figure>
+</section>
+<section class="ch">
+  <figure class="sheet"><div class="hd"><span>Hoja 4 de 5</span><span>Microcontrolador y radio</span></div><svg role="img" aria-label="Microcontrolador y radio" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en" viewBox="-128.65599999999998 -310.6 440.81 331.5"><path d="M 0.0,-0.0 L 180,-0 L 180,-216 L 0,-216 L 0,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,-18.0 L -18,-18" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,-78.00000000000001 L -18,-78" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,-138.0 L -18,-138" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,-198.0 L -18,-198" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 180.0,-18.0 L 198,-18" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 180.0,-63.0 L 198,-63" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 180.0,-108.0 L 198,-108" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 180.0,-153.0 L 198,-153" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 180.0,-198.0 L 198,-198" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 90.0,-216.0 L 90,-234" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,-18.0 L -36,-18 L -54,-18" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,-78.00000000000001 L -36,-78 L -54,-78" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -54.0,-78.00000000000001 L -54,-63.6 L -63,-63.6 L -45,-63.6 M -60.3,-59.28 L -47.7,-59.28 M -55.8,-54.96 L -52.2,-54.96" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,-138.0 L -36,-138 L -54,-138" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,-198.0 L -36,-198 L -54,-198" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 198.0,-18.0 L 216,-18 L 234,-18" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 198.0,-63.0 L 216,-63 L 234,-63" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 198.0,-108.0 L 216,-108 L 234,-108" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 198.0,-153.0 L 216,-153 L 234,-153" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 198.0,-198.0 L 216,-198 L 234,-198" style="stroke:#0f6e7c;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 90.0,-234.0 L 90,-248.4 L 90,-262.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 90.0,-262.8 L 90,-284.4 L 76.32,-306 L 103.68,-306 L 90,-284.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><text x="5.3999999999999995" y="-32.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="5.3999999999999995" dy="14">5V</tspan></text><text x="5.3999999999999995" y="-92.00000000000001" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="5.3999999999999995" dy="14">GND</tspan></text><text x="5.3999999999999995" y="-152.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="5.3999999999999995" dy="14">3V3</tspan></text><text x="5.3999999999999995" y="-212.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="5.3999999999999995" dy="14">GPIO2</tspan></text><text x="174.6" y="-32.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="174.6" dy="14">GPIO4</tspan></text><text x="174.6" y="-77.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="174.6" dy="14">GPIO5</tspan></text><text x="174.6" y="-122.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="174.6" dy="14">GPIO6</tspan></text><text x="174.6" y="-167.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="174.6" dy="14">GPIO7</tspan></text><text x="174.6" y="-212.0" dominant-baseline="central" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="174.6" dy="14">GPIO47</tspan></text><text x="90.0" y="-224.6" dominant-baseline="hanging" fill="black" font-size="14" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="90.0" dy="14">ANT</tspan></text><text x="93.60000000000001" y="-0.19999999999998685" dominant-baseline="central" fill="black" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="93.60000000000001" dy="11">U2  Heltec WiFi LoRa 32 V3 · ESP32-S3 + SX1262 · 915 MHz</tspan></text><text x="107.28" y="-299.4" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="107.28" dy="10">u.FL → SMA</tspan><tspan x="107.28" dy="10">antena 915 MHz 2–3 dBi</tspan></text><circle cx="-54" cy="-18" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-60.300000000000004" y="-29.000000000000004" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="-60.300000000000004" dy="11">+5V</tspan></text><circle cx="-54" cy="-138" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-60.300000000000004" y="-149.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="-60.300000000000004" dy="11">3V3 (sale)</tspan></text><circle cx="-54" cy="-198" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="-60.300000000000004" y="-209.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="end"><tspan x="-60.300000000000004" dy="11">desde R1/R2</tspan></text><circle cx="234" cy="-18" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="240.29999999999998" y="-29.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="240.29999999999998" dy="11">pH</tspan></text><circle cx="234" cy="-63" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="240.29999999999998" y="-74.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="240.29999999999998" dy="11">OD</tspan></text><circle cx="234" cy="-108" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="240.29999999999998" y="-119.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="240.29999999999998" dy="11">turbidez</tspan></text><circle cx="234" cy="-153" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="240.29999999999998" y="-164.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="240.29999999999998" dy="11">1-Wire</tspan></text><circle cx="234" cy="-198" r="2.7" style="stroke:black;fill:white;stroke-width:1.4;stroke-dasharray:-;" /><text x="240.29999999999998" y="-209.0" dominant-baseline="central" fill="#b06000" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="240.29999999999998" dy="11">SENSOR_EN</tspan></text></svg><figcaption>Todas las entradas analógicas están en el ADC1 del ESP32-S3, que funciona mientras la radio transmite. GPIO3 se evita por ser pin de arranque.</figcaption></figure>
+  <h3>Asignación de pines</h3>
+  <table>
+    <thead><tr><th>Señal</th><th>Pin Heltec V3</th><th>Rango en el pin</th><th>Conversión en firmware</th></tr></thead>
+    <tbody>
+      <tr><td>pH</td><td><code>GPIO4</code> (ADC1)</td><td>0–3.0 V</td><td>calibración de 2 puntos (buffers 7.0 y 4.0) + compensación de Nernst</td></tr>
+      <tr><td>Oxígeno disuelto</td><td><code>GPIO5</code> (ADC1)</td><td>0–3.0 V</td><td>1 punto en aire saturado + tabla de saturación 0–40 °C</td></tr>
+      <tr><td>Turbidez</td><td><code>GPIO6</code> (ADC1)</td><td>0–3.0 V (× 1.5)</td><td>curva del fabricante, válida de 2.5 a 4.2 V</td></tr>
+      <tr><td>Temperatura</td><td><code>GPIO7</code></td><td>1-Wire digital</td><td>mediana de 5 lecturas, descarta fuera de −20…60 °C</td></tr>
+      <tr><td>Voltaje de entrada</td><td><code>GPIO2</code> (ADC1)</td><td>0–2.63 V</td><td>× 122/22</td></tr>
+      <tr><td>Encendido de sensores</td><td><code>GPIO47</code></td><td>salida 3.3 V</td><td>alto solo durante la medición</td></tr>
+      <tr><td>Radio SX1262</td><td>8, 9, 10, 11, 12, 13, 14</td><td>SPI interno</td><td>cableado en la placa</td></tr>
+    </tbody>
+  </table>
+</section>
+<section class="ch">
+  <h3>Lista de materiales eléctricos</h3>
+  <table>
+    <thead><tr><th>Ref.</th><th>Componente</th><th>Valor / modelo</th><th>Función</th></tr></thead>
+    <tbody>
+      <tr><td>J1</td><td>Bornera 2 polos</td><td>5.08 mm</td><td>entrada 12 V</td></tr>
+      <tr><td>F1</td><td>Fusible rearmable</td><td>PTC 0.5 A</td><td>sobrecorriente</td></tr>
+      <tr><td>D1</td><td>Diodo Schottky</td><td>SS34</td><td>polaridad inversa</td></tr>
+      <tr><td>D2</td><td>TVS unidireccional</td><td>SMBJ15A</td><td>sobretensión</td></tr>
+      <tr><td>C1, C2</td><td>Electrolítico</td><td>100 µF 25 V</td><td>filtro entrada / salida</td></tr>
+      <tr><td>U1</td><td>Módulo buck</td><td>MP1584, 1 A</td><td>12 → 5 V</td></tr>
+      <tr><td>R1, R2, C3</td><td>Divisor + filtro</td><td>100 kΩ, 22 kΩ, 100 nF</td><td>monitor de entrada</td></tr>
+      <tr><td>Q1</td><td>MOSFET canal P</td><td>AO3401</td><td>interruptor de sensores</td></tr>
+      <tr><td>Q2</td><td>MOSFET canal N</td><td>2N7002</td><td>manejo de compuerta</td></tr>
+      <tr><td>R3, R5</td><td>Resistencia</td><td>100 kΩ</td><td>pull-up / pull-down de compuertas</td></tr>
+      <tr><td>R4</td><td>Resistencia</td><td>1 kΩ</td><td>serie de compuerta</td></tr>
+      <tr><td>C4</td><td>Cerámico</td><td>10 µF</td><td>riel de sensores</td></tr>
+      <tr><td>R6, R7, C5</td><td>Divisor + filtro</td><td>10 kΩ, 20 kΩ, 100 nF</td><td>turbidez a rango del ADC</td></tr>
+      <tr><td>R8</td><td>Resistencia</td><td>4.7 kΩ</td><td>pull-up 1-Wire</td></tr>
+      <tr><td>U2</td><td>Microcontrolador + radio</td><td>Heltec WiFi LoRa 32 V3 915 MHz</td><td>control y LoRaWAN</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 9 -->
+<section class="ch">
+  <h2><span class="num">9</span>Firmware, ciclo de medición y protocolo</h2>
+  <figure>
+    <svg viewBox="0 0 900 300" role="img" aria-label="Diagrama de tiempos de un ciclo de medición">
+      <text class="ts" x="10" y="58">GPIO47</text><text class="ts" x="10" y="72">sensores</text>
+      <text class="ts" x="10" y="128">ADC</text><text class="ts" x="10" y="142">muestreo</text>
+      <text class="ts" x="10" y="198">radio</text><text class="ts" x="10" y="212">SX1262</text>
+      <text class="ts" x="10" y="262">consumo</text><text class="ts" x="10" y="276">a 5 V</text>
+      <line class="grid" x1="90" y1="85" x2="890" y2="85"/><line class="grid" x1="90" y1="155" x2="890" y2="155"/><line class="grid" x1="90" y1="225" x2="890" y2="225"/>
+      <line class="grid" x1="170" y1="20" x2="170" y2="290" stroke-dasharray="3 3"/><line class="grid" x1="470" y1="20" x2="470" y2="290" stroke-dasharray="3 3"/><line class="grid" x1="560" y1="20" x2="560" y2="290" stroke-dasharray="3 3"/><line class="grid" x1="600" y1="20" x2="600" y2="290" stroke-dasharray="3 3"/><line class="grid" x1="700" y1="20" x2="700" y2="290" stroke-dasharray="3 3"/>
+      <text class="t" x="130" y="16" text-anchor="middle">duerme</text><text class="t" x="320" y="16" text-anchor="middle">estabiliza 45 s</text><text class="t" x="515" y="16" text-anchor="middle">mide 3 s</text><text class="t" x="580" y="16" text-anchor="middle">TX</text><text class="t" x="650" y="16" text-anchor="middle">RX1 · RX2</text><text class="t" x="795" y="16" text-anchor="middle">duerme ≈ 9 min</text>
+      <path class="sig" d="M90,75 L170,75 L170,45 L560,45 L560,75 L890,75"/>
+      <path class="sig" d="M90,145 L470,145 L470,115 L490,115 L490,145 L500,145 L500,115 L520,115 L520,145 L530,145 L530,115 L550,115 L550,145 L890,145"/>
+      <text class="ts" x="515" y="108" text-anchor="middle">5 lecturas × 4 señales</text>
+      <path class="sig" d="M90,215 L560,215 L560,183 L600,183 L600,215 L615,215 L615,198 L635,198 L635,215 L665,215 L665,198 L685,198 L685,215 L890,215"/>
+      <text class="ts" x="580" y="177" text-anchor="middle">62 ms</text><text class="ts" x="650" y="192" text-anchor="middle">1 s · 2 s</text>
+      <path class="cur" d="M90,282 L170,282 L170,246 L470,246 L470,244 L560,244 L560,236 L600,236 L600,268 L700,268 L700,282 L890,282 Z"/>
+      <text class="ts" x="320" y="240" text-anchor="middle">≈ 110 mA (sensores)</text><text class="ts" x="580" y="231" text-anchor="middle">≈ 150 mA</text><text class="ts" x="795" y="276" text-anchor="middle">&lt; 1 mA</text>
+      <path class="brk" d="M735,280 l6,-12 M745,280 l6,-12"/>
+    </svg>
+    <figcaption><b>Figura 4.</b> Ciclo de medición, fuera de escala. Entre mediciones el ESP32 está en sueño profundo y los sensores sin energía.</figcaption>
+  </figure>
+  <h3>Formato del paquete (11 bytes, puerto 2, big-endian)</h3>
+  <table>
+    <thead><tr><th>Bytes</th><th>Campo</th><th>Tipo</th><th>Escala</th><th>Ejemplo</th></tr></thead>
+    <tbody>
+      <tr><td>0–1</td><td>Temperatura</td><td>int16</td><td>× 100 °C</td><td><code>0A9B</code> → 27.15 °C</td></tr>
+      <tr><td>2–3</td><td>pH</td><td>uint16</td><td>× 100</td><td><code>02E6</code> → 7.42</td></tr>
+      <tr><td>4–5</td><td>Oxígeno disuelto</td><td>uint16</td><td>× 100 mg/L</td><td><code>0264</code> → 6.12 mg/L</td></tr>
+      <tr><td>6–7</td><td>Turbidez</td><td>uint16</td><td>× 10 NTU</td><td><code>00EB</code> → 23.5 NTU</td></tr>
+      <tr><td>8–9</td><td>Voltaje de entrada</td><td>uint16</td><td>mV</td><td><code>335E</code> → 13.15 V</td></tr>
+      <tr><td>10</td><td>Banderas</td><td>uint8</td><td>bit0 pH, bit1 OD, bit2 turbidez, bit3 temperatura en falla</td><td><code>00</code></td></tr>
+    </tbody>
+  </table>
+  <figure>
+    <svg viewBox="0 0 900 175" role="img" aria-label="Recorrido de un dato de pH desde la sonda hasta la API">
+      <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <rect class="blk" x="10" y="30" width="140" height="80" rx="4"/><text class="tb" x="80" y="54" text-anchor="middle">Sonda pH</text><text class="tv" x="80" y="78" text-anchor="middle">1 425 mV</text><text class="ts" x="80" y="98" text-anchor="middle">tras el aislador</text>
+      <path class="wire" d="M150,70 L188,70" marker-end="url(#ar2)"/>
+      <rect class="blk hi" x="190" y="30" width="150" height="80" rx="4"/><text class="tb" x="265" y="54" text-anchor="middle">Firmware</text><text class="tv" x="265" y="78" text-anchor="middle">pH 7.42</text><text class="ts" x="265" y="98" text-anchor="middle">calibración + 28 °C</text>
+      <path class="wire" d="M340,70 L378,70" marker-end="url(#ar2)"/>
+      <rect class="blk" x="380" y="30" width="160" height="80" rx="4"/><text class="tb" x="460" y="54" text-anchor="middle">Paquete 11 B</text><text class="tv" x="460" y="78" text-anchor="middle">0A9B 02E6 0264…</text><text class="ts" x="460" y="98" text-anchor="middle">bytes 2–3 = 742</text>
+      <path class="wire" d="M540,70 L578,70" marker-end="url(#ar2)"/><text class="ts" x="559" y="60" text-anchor="middle">LoRa</text>
+      <rect class="blk" x="580" y="30" width="150" height="80" rx="4"/><text class="tb" x="655" y="54" text-anchor="middle">Gateway</text><text class="tv" x="655" y="78" text-anchor="middle">"ph": 7.42</text><text class="ts" x="655" y="98" text-anchor="middle">decoder.js</text>
+      <path class="wire" d="M730,70 L768,70" marker-end="url(#ar2)"/>
+      <rect class="blk" x="770" y="30" width="120" height="80" rx="4"/><text class="tb" x="830" y="54" text-anchor="middle">API</text><text class="tv" x="830" y="78" text-anchor="middle">POST</text><text class="ts" x="830" y="98" text-anchor="middle">/measurements</text>
+      <text class="ts" x="80" y="140" text-anchor="middle">hoja 3</text><text class="ts" x="265" y="140" text-anchor="middle">aquanode.c</text><text class="ts" x="460" y="140" text-anchor="middle">aq_encode()</text><text class="ts" x="655" y="140" text-anchor="middle">decodeUplink()</text><text class="ts" x="830" y="140" text-anchor="middle">pond_id por DevEUI</text>
+    </svg>
+    <figcaption><b>Figura 5.</b> Recorrido de un dato con el vector de prueba que comparten el firmware y el decodificador.</figcaption>
+  </figure>
+  <h3>Robustez del firmware</h3>
+  <ul>
+    <li>Mediana de 5 lecturas por variable: un pico espurio no altera el dato.</li>
+    <li>Sonda desconectada (pin cerca de 0 V) se reporta como falla en las banderas, no como un valor falso.</li>
+    <li>Sesión LoRaWAN guardada en memoria RTC durante el sueño; contadores de join en flash para sobrevivir cortes de energía.</li>
+    <li>Calibraciones en memoria no volátil (NVS), editables sin recompilar.</li>
+  </ul>
+</section>
+
+<!-- 10 -->
+<section class="ch">
+  <h2><span class="num">10</span>Gateway y servidor local</h2>
+  <table>
+    <thead><tr><th>Componente</th><th>Modelo de referencia</th><th class="n">USD</th><th>Notas</th></tr></thead>
+    <tbody>
+      <tr><td>Gateway LoRaWAN 8 canales 915 MHz</td><td>RAK7268V2 (interior) o RAK7289V2 (exterior IP67)</td><td class="n">200–450</td><td>network server integrado; alimentación 12 V</td></tr>
+      <tr><td>Antena exterior 915 MHz</td><td>5–6 dBi + cable LMR-400 corto</td><td class="n">40–70</td><td>mástil 3–6 m sobre el techo</td></tr>
+      <tr><td>Protección de antena</td><td>pararrayos coaxial + varilla de tierra</td><td class="n">30–50</td><td>obligatoria por la actividad eléctrica de la zona</td></tr>
+      <tr><td>Servidor local</td><td>Raspberry Pi 4/5, 4 GB, SSD o microSD industrial</td><td class="n">90–130</td><td>puente MQTT → SQLite → API, dashboard, alarmas</td></tr>
+      <tr><td>Alarma</td><td>sirena/baliza 12 V + módulo relé</td><td class="n">15–25</td><td>activada por la Pi ante OD bajo, temperatura alta o nodo caído</td></tr>
+    </tbody>
+  </table>
+  <p>La red de la finca no necesita internet para medir, guardar ni dar alarma. Para ver los datos fuera de la finca hace falta una salida a internet; las opciones se comparan en la sección 11.</p>
+</section>
+
+<!-- 11 -->
+<section class="ch">
+  <h2><span class="num">11</span>Conexión a AquaGuardian y acceso remoto</h2>
+  <p>El cliente necesita ver las mediciones y alertas desde el celular o la web, en cualquier lugar. LoRaWAN solo transporta los datos dentro de la finca, de las pozas a la casa. Para que lleguen a la plataforma AquaGuardian, que ya está publicada (API en Render, base de datos en Neon, web en Vercel), hace falta un tramo con internet en algún punto de la cadena. Ese tramo es lo único que cambia entre las opciones de esta sección: nodos, gateway, servidor local y plataforma son iguales en todos los casos.</p>
+  <figure>
+    <svg viewBox="0 0 900 205" role="img" aria-label="Cadena completa: nodos, gateway y Raspberry Pi en la finca, salida a internet, API AquaGuardian y web en el celular">
+      <defs><marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <rect x="8" y="14" width="352" height="150" rx="6" fill="none" stroke="currentColor" stroke-dasharray="3 4" opacity=".5"/>
+      <text class="ts" x="18" y="30">Finca · funciona sin internet</text>
+      <rect class="blk" x="20" y="62" width="120" height="56" rx="4"/><text class="tb" x="80" y="86" text-anchor="middle">3 nodos</text><text class="ts" x="80" y="103" text-anchor="middle">pozas</text>
+      <path class="sig" d="M140,90 L198,90" marker-end="url(#a3)"/><text class="ts" x="169" y="82" text-anchor="middle">LoRaWAN</text>
+      <rect class="blk" x="200" y="54" width="148" height="72" rx="4"/><text class="tb" x="274" y="78" text-anchor="middle">Gateway + Pi</text><text class="ts" x="274" y="95" text-anchor="middle">cola SQLite</text><text class="ts" x="274" y="110" text-anchor="middle">alarma local</text>
+      <path class="wire" d="M348,90 L398,90" marker-end="url(#a3)"/>
+      <rect class="blk hi" x="400" y="28" width="190" height="124" rx="4"/><text class="tb" x="495" y="50" text-anchor="middle">Salida a internet</text>
+      <text class="t" x="414" y="74">A · Starlink</text><text class="t" x="414" y="94">B · router 4G</text><text class="t" x="414" y="114">C · enlace WiFi 5 GHz</text><text class="t" x="414" y="134">D · puente LoRa</text>
+      <path class="wire" d="M590,90 L640,90" marker-end="url(#a3)"/><text class="ts" x="615" y="82" text-anchor="middle">HTTPS</text>
+      <rect class="blk" x="642" y="62" width="120" height="56" rx="4"/><text class="tb" x="702" y="86" text-anchor="middle">API</text><text class="ts" x="702" y="103" text-anchor="middle">Render + Neon</text>
+      <path class="wire" d="M762,90 L788,90" marker-end="url(#a3)"/>
+      <rect class="blk" x="790" y="62" width="104" height="56" rx="4"/><text class="tb" x="842" y="86" text-anchor="middle">Web / app</text><text class="ts" x="842" y="103" text-anchor="middle">Vercel</text>
+      <text class="ts" x="842" y="140" text-anchor="middle">celular o PC</text><text class="ts" x="842" y="155" text-anchor="middle">en todo lugar</text>
+      <text class="ts" x="495" y="172" text-anchor="middle">única pieza que depende de la opción elegida</text>
+      <text class="ts" x="184" y="190" text-anchor="middle">si el enlace cae, los datos esperan en la cola y se suben después</text>
+    </svg>
+    <figcaption><b>Figura 3.</b> Recorrido de una medición hasta el celular. La plataforma y la web ya existen; las mediciones de campo aparecen en las mismas pantallas y alertas que hoy.</figcaption>
+  </figure>
+
+  <h3>Opciones para la salida a internet</h3>
+  <table>
+    <thead><tr><th>Opción</th><th class="n">Equipo (USD)</th><th class="n">Mensual (USD)</th><th>Condición para que funcione</th><th>Ventaja / limitación</th></tr></thead>
+    <tbody>
+      <tr><td><b>A · Starlink</b> (Mini o Estándar) en la casa de la finca</td><td class="n">250 – 400</td><td class="n">≈ 30 – 60</td><td>cielo despejado; 25–50 W de consumo</td><td>funciona en cualquier punto de la Sierra y da internet completo a la finca / pago mensual</td></tr>
+      <tr><td><b>B · Router 4G</b> con antena Yagi exterior</td><td class="n">100 – 250</td><td class="n">≈ 5 – 10</td><td>señal celular utilizable en la casa o cerca</td><td>el más barato si hay señal; el sistema gasta &lt; 50 MB/mes / depende del operador</td></tr>
+      <tr><td><b>C · Enlace WiFi 5 GHz</b> punto a punto hasta un sitio con internet</td><td class="n">150 – 400</td><td class="n">0</td><td>línea de vista despejada, incluida la zona de Fresnel</td><td>da internet completo a la finca / a 5 GHz la loma obliga a torres altas en ambos extremos</td></tr>
+      <tr><td><b>D · Puente LoRa</b> hasta una casa en Santa Marta con internet</td><td class="n">215 – 500</td><td class="n">0</td><td>mástil alto en la finca, antena en la casa de la ciudad y prueba de campo previa</td><td>sin pago mensual y con la misma tecnología de los nodos / solo transporta las mediciones</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Precios de referencia; los planes de Starlink y de datos móviles cambian con frecuencia y deben cotizarse en Colombia antes de decidir. Consumo estimado del sistema: 3 nodos × 144 mediciones/día × ≈ 300 B por envío HTTPS ≈ 130 kB/día.</p>
+
+  <h3>Opción D: puente LoRa finca → ciudad</h3>
+  <p>Es la opción sin costo recurrente. La casa de la finca recibe las pozas como en el resto del diseño y, además, reenvía cada medición por un enlace LoRa punto a punto de unos 6.6 km hasta una casa en Santa Marta. Allí una segunda placa se conecta al WiFi de la casa y sube los datos a la API.</p>
+  <figure>
+    <svg viewBox="0 0 900 250" role="img" aria-label="Esquema del puente LoRa: mástil con antena Yagi en la finca, loma intermedia y casa en Santa Marta con antena en el techo">
+      <defs><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <path class="ground" d="M0,205 L120,200 C170,195 200,150 240,148 C280,146 300,190 360,200 L600,210 L900,214 L900,250 L0,250 z"/>
+      <path class="groundline" d="M0,205 L120,200 C170,195 200,150 240,148 C280,146 300,190 360,200 L600,210 L900,214"/>
+      <rect class="blk" x="24" y="186" width="16" height="12"/><rect class="blk" x="50" y="188" width="16" height="12"/><rect class="blk" x="76" y="186" width="16" height="12"/>
+      <text class="ts" x="58" y="232" text-anchor="middle">nodos de poza</text>
+      <path class="sig" d="M92,186 L118,178" marker-end="url(#a4)"/>
+      <rect class="blk hi" x="120" y="166" width="54" height="34"/><text class="ts" x="150" y="232" text-anchor="middle">casa finca</text>
+      <line class="wire" x1="160" y1="166" x2="160" y2="56"/><path class="wire" d="M152,56 L176,56 M156,50 L156,62 M164,48 L164,64 M172,50 L172,62"/>
+      <text class="t" x="186" y="40">mástil 10–25 m</text><text class="t" x="186" y="56">Yagi 9–12 dBi</text>
+      <line class="los2" x1="176" y1="56" x2="826" y2="128"/>
+      <circle class="peak" cx="240" cy="148" r="4"/><text class="lbl" x="268" y="140">loma · 0.8 km</text>
+      <text class="lbl2" x="500" y="78" text-anchor="middle">LoRa punto a punto · ≈ 6.6 km · SF9</text>
+      <text class="ts" x="520" y="124" text-anchor="middle">el mástil alto pasa la línea por encima de la loma</text>
+      <rect class="blk hi" x="800" y="170" width="60" height="44"/><text class="ts" x="830" y="238" text-anchor="middle">casa en Santa Marta</text>
+      <line class="wire" x1="840" y1="170" x2="840" y2="128"/><path class="wire" d="M826,128 L852,128 M830,122 L830,134 M838,120 L838,136 M846,122 L846,134"/>
+      <text class="t" x="790" y="160" text-anchor="end">Yagi en el techo</text>
+      <path class="wire" d="M860,192 L890,192 L890,30 L700,30" marker-end="url(#a4)" stroke-dasharray="5 4"/>
+      <text class="ts" x="694" y="34" text-anchor="end">WiFi de la casa → internet → API AquaGuardian</text>
+    </svg>
+    <figcaption><b>Figura 4.</b> Esquema del puente (sin escala vertical). Las pozas siguen hablando solo con la casa de la finca; el salto largo lo hace una estación fija con antenas direccionales, donde sí se puede ganar altura.</figcaption>
+  </figure>
+  <h3>Por qué un puente y no el gateway directamente en la ciudad</h3>
+  <ul>
+    <li><b>Altura de las antenas.</b> Los nodos están en postes de 1–2 m junto a las pozas, con antenas de 2–3 dBi. A esa altura la loma corta la línea de vista (sección 5: 17.8 dB de difracción con antenas a 2 m). Una sola estación en la casa de la finca puede tener mástil y Yagi; tres nodos dispersos no.</li>
+    <li><b>Límite de 400 ms en el aire.</b> En la banda de 915 MHz cada paquete debe durar menos de 400 ms, lo que excluye el modo de mayor alcance (SF12). El puente envía 12 bytes en SF9 (≈ 206 ms), dentro del límite y con el margen calculado en la sección 5.</li>
+    <li><b>Nada cambia en las pozas.</b> Si el puente falla, los nodos, el dashboard local y la sirena siguen funcionando igual.</li>
+  </ul>
+  <table>
+    <thead><tr><th>Antenas (finca / ciudad)</th><th class="n">Señal estimada</th><th class="n">Margen en SF9</th><th>Lectura</th></tr></thead>
+    <tbody>
+      <tr><td>2 m / 2 m</td><td class="n">−100 dBm</td><td class="n">30 dB</td><td class="warn">loma en el trayecto; arriesgado</td></tr>
+      <tr><td>8 m / 15 m</td><td class="n">−97 dBm</td><td class="n">33 dB</td><td class="warn">mejor, aún obstruido</td></tr>
+      <tr><td>25 m / 15 m</td><td class="n">−88 dBm</td><td class="n">41 dB</td><td class="good">casi despejado; viable</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Valores de la sección 5 (perfil SRTM de 300 puntos y difracción). No descuentan árboles ni edificios cerca del destino (10–30 dB); por eso la prueba de campo es obligatoria antes de comprar el mástil.</p>
+
+  <h3>Funcionamiento del puente</h3>
+  <ol>
+    <li>La Raspberry Pi de la finca toma cada medición de su cola y la entrega por USB a la placa transmisora (Heltec V3), junto con un identificador de nodo: 12 bytes en total.</li>
+    <li>La placa transmite por LoRa punto a punto hacia la ciudad, con la antena Yagi apuntada.</li>
+    <li>La placa receptora de la ciudad decodifica el paquete y lo envía por el WiFi de la casa a la API (<code>POST /measurements</code>, con la hora real de la medición).</li>
+    <li>Solo cuando la API responde <code>200</code>, el receptor devuelve una confirmación por radio. Entonces la Pi borra la medición de su cola; si no llega confirmación, la reintenta más tarde.</li>
+  </ol>
+  <p>Así no se pierde ningún dato aunque falle la radio, el WiFi de la casa de la ciudad o la API. En la ciudad no hace falta computador: la placa tiene WiFi y basta un cargador USB.</p>
+
+  <h3>Circuito de las dos estaciones</h3>
+  <figure class="sheet"><div class="hd"><span>Hoja 5 de 5</span><span>Puente LoRa finca → ciudad</span></div><svg role="img" aria-label="Puente LoRa finca → ciudad" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:lang="en" viewBox="-137.8 -96.5 775.22 458.94"><path d="M -133.20000000000002,28.8 L -18,28.8 L -18,-28.8 L -133.2,-28.8 L -133.2,28.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,-0.0 L 0,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,-0.0 L 46.8,-0 L 93.6,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 111.60000000000001,32.4 L 241.2,32.4 L 241.2,-32.4 L 111.6,-32.4 L 111.6,32.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 111.60000000000001,-0.0 L 93.6,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 241.2,-0.0 L 259.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 259.2,-0.0 L 302.4,-0 L 345.6,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 363.59999999999997,25.2 L 457.2,25.2 L 457.2,-25.2 L 363.6,-25.2 L 363.6,25.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 363.59999999999997,-0.0 L 345.6,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 457.2,-0.0 L 475.2,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 410.40000000000003,25.2 L 410.4,43.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 410.40000000000003,43.199999999999996 L 410.4,54 L 410.4,64.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 410.40000000000003,64.8 L 410.4,79.2 L 401.4,79.2 L 419.4,79.2 M 404.1,83.52 L 416.7,83.52 M 408.6,87.84 L 412.2,87.84" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 475.2,-0.0 L 525.6,-0 L 576,-0" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 576.0,-0.0 L 576,-14.4 L 576,-28.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 576.0,-28.8 L 576,-50.4 L 562.32,-72 L 589.68,-72 L 576,-50.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -133.20000000000002,298.8 L -18,298.8 L -18,241.2 L -133.2,241.2 L -133.2,298.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M -18.0,270.0 L 0,270" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 0.0,270.0 L 46.8,270 L 93.6,270" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 111.60000000000001,302.40000000000003 L 241.2,302.4 L 241.2,237.6 L 111.6,237.6 L 111.6,302.4" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 111.60000000000001,270.0 L 93.6,270" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 241.2,270.0 L 259.2,270" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 259.2,270.0 L 302.4,270 L 345.6,270" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 363.59999999999997,295.2 L 457.2,295.2 L 457.2,244.8 L 363.6,244.8 L 363.6,295.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 363.59999999999997,270.0 L 345.6,270" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 457.2,270.0 L 475.2,270" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 410.40000000000003,295.2 L 410.4,313.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 410.40000000000003,313.2 L 410.4,324 L 410.4,334.8" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 410.40000000000003,334.79999999999995 L 410.4,349.2 L 401.4,349.2 L 419.4,349.2 M 404.1,353.52 L 416.7,353.52 M 408.6,357.84 L 412.2,357.84" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 475.2,270.0 L 525.6,270 L 576,270" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 576.0,270.0 L 576,255.6 L 576,241.2" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><path d="M 576.0,241.20000000000002 L 576,219.6 L 562.32,198 L 589.68,198 L 576,219.6" style="stroke:black;fill:none;stroke-width:1.4;stroke-dasharray:-;stroke-linecap:round;stroke-linejoin:round;" /><text x="-72.0" y="-18.599999999999998" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-72.0" dy="10">Raspberry Pi</tspan><tspan x="-72.0" dy="10">(cola SQLite)</tspan></text><text x="-111.60000000000001" y="-97.39999999999999" dominant-baseline="central" fill="#0e6977" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="-111.60000000000001" dy="11">ESTACIÓN FINCA · transmisor (casa de la finca)</tspan></text><text x="46.800000000000004" y="-21.6" dominant-baseline="ideographic" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="46.800000000000004" dy="9">USB: 5 V +</tspan><tspan x="46.800000000000004" dy="9">serie 115200</tspan></text><text x="180.0" y="-23.6" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="180.0" dy="10">U3 Heltec WiFi</tspan><tspan x="180.0" dy="10">LoRa 32 V3</tspan><tspan x="180.0" dy="10">SX1262 · 915 MHz</tspan></text><text x="302.4" y="-21.6" dominant-baseline="ideographic" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="302.4" dy="9">pigtail</tspan><tspan x="302.4" dy="9">u.FL → N</tspan></text><text x="414.0" y="-18.599999999999998" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="414.0" dy="10">Pararrayos</tspan><tspan x="414.0" dy="10">coaxial N</tspan></text><text x="423.0" y="67.32" dominant-baseline="central" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="423.0" dy="9">tierra</tspan></text><text x="525.6" y="-21.6" dominant-baseline="ideographic" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="525.6" dy="9">LMR-400</tspan><tspan x="525.6" dy="9">≤ 10 m</tspan></text><text x="593.28" y="-80.4" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="593.28" dy="10">Yagi</tspan><tspan x="593.28" dy="10">915 MHz</tspan><tspan x="593.28" dy="10">9–12 dBi</tspan><tspan x="593.28" dy="10">mástil</tspan><tspan x="593.28" dy="10">10–25 m</tspan></text><text x="-118.80000000000001" y="54.89999999999999" dominant-baseline="central" fill="#5b6d71" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="-118.80000000000001" dy="9">envía cada medición (12 B, SF9);</tspan><tspan x="-118.80000000000001" dy="9">la borra de la cola solo al recibir confirmación</tspan></text><text x="-72.0" y="251.40000000000003" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="-72.0" dy="10">Fuente USB</tspan><tspan x="-72.0" dy="10">5 V 2 A</tspan></text><text x="-118.80000000000001" y="172.60000000000002" dominant-baseline="central" fill="#0e6977" font-size="11" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="-118.80000000000001" dy="11">ESTACIÓN CIUDAD · receptor (casa en Santa Marta)</tspan></text><text x="46.800000000000004" y="257.40000000000003" dominant-baseline="ideographic" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="46.800000000000004" dy="9">USB: 5 V</tspan></text><text x="180.0" y="246.40000000000003" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="180.0" dy="10">U3 Heltec WiFi</tspan><tspan x="180.0" dy="10">LoRa 32 V3</tspan><tspan x="180.0" dy="10">SX1262 · 915 MHz</tspan></text><text x="302.4" y="248.40000000000003" dominant-baseline="ideographic" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="302.4" dy="9">pigtail</tspan><tspan x="302.4" dy="9">u.FL → N</tspan></text><text x="414.0" y="251.40000000000003" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="414.0" dy="10">Pararrayos</tspan><tspan x="414.0" dy="10">coaxial N</tspan></text><text x="423.0" y="337.32" dominant-baseline="central" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="423.0" dy="9">tierra</tspan></text><text x="525.6" y="248.40000000000003" dominant-baseline="ideographic" fill="black" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="middle"><tspan x="525.6" dy="9">LMR-400</tspan><tspan x="525.6" dy="9">≤ 10 m</tspan></text><text x="593.28" y="194.60000000000002" dominant-baseline="central" fill="black" font-size="10" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="593.28" dy="10">Yagi</tspan><tspan x="593.28" dy="10">915 MHz</tspan><tspan x="593.28" dy="10">9–12 dBi</tspan><tspan x="593.28" dy="10">techo</tspan></text><text x="-118.80000000000001" y="324.90000000000003" dominant-baseline="central" fill="#5b6d71" font-size="9" font-family="JetBrains Mono, Consolas, monospace" text-anchor="start"><tspan x="-118.80000000000001" dy="9">WiFi 2.4 GHz → router → internet → POST a la API;</tspan><tspan x="-118.80000000000001" dy="9">confirma a la finca solo tras HTTP 200</tspan></text></svg><figcaption>Las dos estaciones usan la misma placa que los nodos. El pararrayos coaxial va a la entrada del cable a la casa, con su propia varilla de tierra. En la ciudad no hace falta computador: la placa usa el WiFi de la casa.</figcaption></figure>
+  <table>
+    <thead><tr><th>Componente del puente</th><th>Referencia</th><th class="n">USD</th></tr></thead>
+    <tbody>
+      <tr><td>Placa transmisora (finca) y receptora (ciudad)</td><td>Heltec WiFi LoRa 32 V3, 915 MHz, en caja IP65</td><td class="n">50 – 120</td></tr>
+      <tr><td>2 antenas direccionales</td><td>Yagi 915 MHz, 9–12 dBi, conector N</td><td class="n">60 – 140</td></tr>
+      <tr><td>Cable, pigtails y pararrayos coaxiales</td><td>LMR-400 ≤ 10 m por lado, u.FL→N, protector N</td><td class="n">40 – 80</td></tr>
+      <tr><td>Mástil en la finca</td><td>tubo galvanizado 10–12 m con vientos</td><td class="n">60 – 150</td></tr>
+      <tr><td>Alimentación en la ciudad</td><td>cargador USB 5 V 2 A</td><td class="n">5 – 10</td></tr>
+      <tr class="total"><td>Total puente</td><td></td><td class="n">215 – 500</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Si la prueba de campo exige 25 m, hace falta una torre arriostrada y certificada, que puede costar varias veces más; en ese caso conviene comparar de nuevo con Starlink. Regulación: 902–928 MHz es banda de uso libre en Colombia; antes de instalar antenas direccionales se debe confirmar con la ANE la potencia radiada máxima (PIRE) permitida.</p>
+
+  <h3>Prueba de campo antes de decidir</h3>
+  <table>
+    <thead><tr><th>Paso</th><th>Qué se hace</th><th>Costo</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Medir con un celular la señal 4G de cada operador en la casa de la finca y en el techo. Si hay señal estable, la opción B es la más barata.</td><td>USD 0</td></tr>
+      <tr><td>2</td><td>Dos placas Heltec con antenas provisionales: una en un palo lo más alto posible en la finca, otra en el techo de la casa de la ciudad. Enviar un paquete por minuto durante 24 h y registrar RSSI, SNR y paquetes perdidos, a 2 m, 6 m y 10 m de altura.</td><td>USD 50 – 80</td></tr>
+      <tr><td>3</td><td>Decidir: si a la altura probada llegan ≥ 95 % de los paquetes con SNR al menos 10 dB sobre el límite de SF9, se construye el puente. Si no, Starlink.</td><td>—</td></tr>
+    </tbody>
+  </table>
+  <p>Las placas de la prueba son las mismas del puente definitivo, así que la inversión no se pierde.</p>
+
+  <h3>Requisitos del lado de la plataforma</h3>
+  <ul>
+    <li><b>Cambios en el backend</b> (sección 15): clave de API por dispositivo, campo <code>measured_at</code>, amoníaco y nitrito opcionales y carga por lotes. Son necesarios con cualquier opción de salida.</li>
+    <li><b>Plan de Render.</b> El plan gratuito suspende la API tras unos minutos sin tráfico, y la primera petición después tarda ≈ 50 s. Con reintentos no se pierden datos, pero para operación continua conviene un plan pago básico (del orden de USD 7 al mes).</li>
+    <li><b>Alertas a distancia.</b> Con la salida a internet, las alertas de la plataforma llegan al celular además de la sirena local.</li>
+  </ul>
+  <div class="box"><p><b>Recomendación de conectividad.</b> Primero medir la señal 4G (gratis). Si no hay señal, hacer la prueba del puente LoRa (USD 50–80). Si la prueba confirma el enlace, construir el puente, que queda sin pago mensual. Si no, instalar Starlink, que funciona con certeza pero con costo mensual.</p></div>
+</section>
+
+<!-- 12 -->
+<section class="ch">
+  <h2><span class="num">12</span>Verificación realizada</h2>
+  <p>Antes de comprar hardware se verificó todo lo que se puede comprobar con datos del sitio, simulación y compilación. Los archivos están en el repositorio del proyecto, carpeta <code>hardware/</code>.</p>
+  <table>
+    <thead><tr><th>Qué</th><th>Cómo</th><th>Resultado</th></tr></thead>
+    <tbody>
+      <tr><td>Firmware del nodo real (LoRaWAN AU915)</td><td>PlatformIO, Heltec V3, RadioLib 7</td><td><span class="pill ok">compila</span> RAM 7.6 %, Flash 10.8 %</td></tr>
+      <tr><td>Firmware para simulación</td><td>PlatformIO, entorno Wokwi</td><td><span class="pill ok">compila</span> RAM 6.9 %, Flash 9.9 %</td></tr>
+      <tr><td>Conversiones de sensores y paquete</td><td>10 pruebas unitarias en PC</td><td><span class="pill ok">10 / 10</span></td></tr>
+      <tr><td>Decodificador del gateway</td><td>4 pruebas con el mismo vector del firmware</td><td><span class="pill ok">4 / 4</span></td></tr>
+      <tr><td>Interruptor de sensores, divisores, entrada 12 V</td><td>simulación eléctrica Falstad</td><td><span class="pill ok">correcto</span> ver tabla siguiente</td></tr>
+      <tr><td>Alcance dentro de la finca</td><td>SRTM 30 m + presupuesto de enlace</td><td><span class="pill ok">21 dB a 1 km</span></td></tr>
+      <tr><td>Enlace largo a Santa Marta (puente LoRa)</td><td>perfil SRTM + difracción + Radio Mobile</td><td><span class="pill warn">posible, probar</span> prueba de campo de 24 h (sección 11)</td></tr>
+      <tr><td>Compatibilidad eléctrica de cada conexión</td><td>revisión contra hojas de datos</td><td><span class="pill ok">compatible</span> pin de batería movido de GPIO3 (arranque) a GPIO2</td></tr>
+      <tr><td>Sondas en agua real, deriva, biofouling</td><td>—</td><td><span class="pill bad">solo en piloto</span></td></tr>
+      <tr><td>Join LoRaWAN real con el gateway</td><td>—</td><td><span class="pill bad">prueba de banco</span></td></tr>
+    </tbody>
+  </table>
+  <h3>Resultados de la simulación eléctrica</h3>
+  <table>
+    <thead><tr><th>Punto del circuito</th><th class="n">GPIO47 = 1 (midiendo)</th><th class="n">GPIO47 = 0 (dormido)</th></tr></thead>
+    <tbody>
+      <tr><td>Entrada tras 50 m de cable y diodo</td><td class="n">11.61 V</td><td class="n">11.67 V</td></tr>
+      <tr><td>GPIO2, medición de entrada</td><td class="n">2.09 V</td><td class="n">2.10 V</td></tr>
+      <tr><td>Compuerta de Q1</td><td class="n">0.00 V</td><td class="n">5.00 V</td></tr>
+      <tr><td>Riel de sensores +5V_SENS (100 mA de carga)</td><td class="n good">5.00 V</td><td class="n good">0.00 V</td></tr>
+      <tr><td>GPIO6, turbidez en agua clara</td><td class="n">2.59 V</td><td class="n">0.00 V</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Valores leídos de la simulación con su interfaz de programación, alternando la entrada GPIO47. El ADC del ESP32-S3 con atenuación de 11 dB lee hasta ≈ 3.1 V; ninguna señal lo supera.</p>
+  <p class="small">Para reproducir: Wokwi (<code>firmware/node/diagram.json</code>), Falstad (<code>schematic/falstad_nodo.txt</code>) y PlatformIO (<code>firmware/node/</code>), en la carpeta <code>hardware/</code> del repositorio.</p>
+</section>
+
+<!-- 13 -->
+<section class="ch">
+  <h2><span class="num">13</span>Presupuesto</h2>
+  <table>
+    <thead><tr><th>Concepto</th><th class="n">Opción A (USD)</th><th class="n">Opción B (USD)</th></tr></thead>
+    <tbody>
+      <tr><td>3 nodos de poza</td><td class="n">1 830 – 3 330</td><td class="n">1 035 – 1 335</td></tr>
+      <tr><td>Gateway, antena exterior y protección</td><td class="n">270 – 570</td><td class="n">270 – 570</td></tr>
+      <tr><td>Raspberry Pi y alarma</td><td class="n">105 – 155</td><td class="n">105 – 155</td></tr>
+      <tr><td>Fuente 12 V con respaldo LiFePO4 40 Ah</td><td class="n">250 – 400</td><td class="n">250 – 400</td></tr>
+      <tr><td>Salida a internet: 4G, Starlink o puente LoRa (equipo)</td><td class="n">50 – 500</td><td class="n">50 – 500</td></tr>
+      <tr class="total"><td>Total sin cableado</td><td class="n">2 505 – 4 955</td><td class="n">1 710 – 2 960</td></tr>
+      <tr><td>Cable 2×1.5 mm² exterior + tubo (por metro instalado)</td><td class="n">1.5 – 3</td><td class="n">1.5 – 3</td></tr>
+    </tbody>
+  </table>
+  <h3>Costos mensuales</h3>
+  <table>
+    <thead><tr><th>Concepto</th><th class="n">USD / mes</th><th>Nota</th></tr></thead>
+    <tbody>
+      <tr><td>Conexión: puente LoRa / 4G / Starlink</td><td class="n">0 / 5 – 10 / 30 – 60</td><td>según la opción elegida en la sección 11</td></tr>
+      <tr><td>Plataforma en Render (plan pago básico)</td><td class="n">≈ 7</td><td>evita la suspensión del plan gratuito</td></tr>
+    </tbody>
+  </table>
+  <h3>Piloto recomendado</h3>
+  <table>
+    <thead><tr><th>Elemento</th><th class="n">USD</th></tr></thead>
+    <tbody>
+      <tr><td>1 nodo opción B</td><td class="n">345 – 445</td></tr>
+      <tr><td>Gateway, antena y protección</td><td class="n">270 – 570</td></tr>
+      <tr><td>Raspberry Pi y alarma</td><td class="n">105 – 155</td></tr>
+      <tr><td>Soluciones de calibración (pH 4.0 y 7.0) y kit de amoníaco/nitrito</td><td class="n">30 – 60</td></tr>
+      <tr class="total"><td>Total piloto</td><td class="n">750 – 1 230</td></tr>
+    </tbody>
+  </table>
+  <p>El gateway y la Raspberry Pi del piloto se reutilizan en la instalación definitiva; el nodo del piloto queda como repuesto o como cuarto punto de medición.</p>
+  <div class="box"><p><b>Supuestos de precio.</b> Valores de referencia de noviembre de 2026 en USD, sin IVA, envío ni aranceles. Proveedores sugeridos en Colombia: Electronilab, Vistronica, Sigma Electrónica y distribuidores de RAK Wireless y Dragino. En AliExpress los precios son menores, pero hay que sumar envío, aduana y 3 a 6 semanas de espera. No incluye mano de obra.</p></div>
+</section>
+
+<!-- 14 -->
+<section class="ch">
+  <h2><span class="num">14</span>Instalación, mantenimiento y riesgos</h2>
+  <h3>Instalación en cada poza</h3>
+  <ul>
+    <li>Caja IP67 sobre poste, al menos 1 m por encima del nivel máximo del agua, a la sombra o de color claro.</li>
+    <li>Sondas dentro de un tubo PVC de 2" perforado y anclado al borde: protege de peces y hojas y permite sacarlas para limpiar.</li>
+    <li>Profundidad de medición 35–50 cm; a más de 1 m de la entrada de agua y del aireador.</li>
+    <li>Prensaestopas con lazo de goteo, sílica gel dentro de la caja y barniz de conformado en las placas.</li>
+    <li>Cable de 12 V enterrado en tubo; puesta a tierra común en la casa.</li>
+  </ul>
+  <h3>Plan de mantenimiento</h3>
+  <table>
+    <thead><tr><th>Tarea</th><th>Frecuencia</th><th>Responsable</th></tr></thead>
+    <tbody>
+      <tr><td>Limpiar sondas (algas, biofilm)</td><td>semanal</td><td>personal de la finca</td></tr>
+      <tr><td>Medir amoníaco y nitrito con kit y registrar en la app</td><td>semanal</td><td>personal de la finca</td></tr>
+      <tr><td>Calibrar pH con buffers 4.0 y 7.0</td><td>cada 2–4 semanas</td><td>técnico</td></tr>
+      <tr><td>Calibrar oxígeno en aire saturado</td><td>mensual</td><td>técnico</td></tr>
+      <tr><td>Cambiar membrana y electrolito de OD galvánico (solo B)</td><td>1–3 meses</td><td>técnico</td></tr>
+      <tr><td>Revisar desecante, sellos y bornes</td><td>mensual</td><td>personal de la finca</td></tr>
+      <tr><td>Probar sirena y batería de respaldo</td><td>mensual</td><td>personal de la finca</td></tr>
+      <tr><td>Reemplazar sonda de pH</td><td>12–18 meses</td><td>técnico</td></tr>
+    </tbody>
+  </table>
+  <h3>Riesgos y mitigación</h3>
+  <table>
+    <thead><tr><th>Riesgo</th><th>Impacto</th><th>Mitigación</th></tr></thead>
+    <tbody>
+      <tr><td>Descarga atmosférica</td><td>daño de gateway o nodos</td><td>pararrayos coaxial, TVS en cada nodo, tierra común, cable enterrado</td></tr>
+      <tr><td>Humedad y condensación</td><td>corrosión, lecturas erráticas</td><td>IP67, desecante, barniz de conformado, prensaestopas</td></tr>
+      <tr><td>Deriva de sondas</td><td>falsa sensación de seguridad</td><td>calendario de calibración; la plataforma detecta valores fuera de patrón</td></tr>
+      <tr><td>Corte de energía prolongado</td><td>sistema apagado</td><td>respaldo de 39 h; alarma por pérdida de mensajes de nodos</td></tr>
+      <tr><td>Robo o daño físico</td><td>pérdida de equipo</td><td>caja con candado, poste anclado</td></tr>
+      <tr><td>Caída de la salida a internet o del puente</td><td>datos no visibles a distancia</td><td>cola local con confirmación; la alarma local no depende del enlace</td></tr>
+      <tr><td>Disponibilidad de repuestos</td><td>tiempo fuera de servicio</td><td>componentes comunes; un nodo de repuesto (el del piloto)</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- 15 -->
+<section class="ch">
+  <h2><span class="num">15</span>Plan de implementación y cambios de software</h2>
+  <table>
+    <thead><tr><th>Fase</th><th>Actividad</th><th>Duración</th><th>Criterio de salida</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Visita de sitio: distancias, señal 4G, especie, puntos de anclaje; prueba de enlace LoRa a Santa Marta</td><td>1–2 días</td><td>planos; decisión entre 4G, puente LoRa o Starlink</td></tr>
+      <tr><td>2</td><td>Prueba de banco: nodo + gateway + Pi, join LoRaWAN, calibración</td><td>1 semana</td><td>datos llegando al dashboard local</td></tr>
+      <tr><td>3</td><td>Piloto en Poza 2</td><td>2–4 semanas</td><td>lecturas estables vs. kit manual; RSSI/SNR reales</td></tr>
+      <tr><td>4</td><td>Instalación de los 3 nodos definitivos y cableado</td><td>1 semana</td><td>3 pozas reportando; alarma probada</td></tr>
+      <tr><td>5</td><td>Salida a internet (4G, puente LoRa o Starlink) y sincronización con la nube</td><td>1–2 semanas</td><td>mediciones visibles en la web y el celular con su hora real</td></tr>
+    </tbody>
+  </table>
+  <h3>Cambios necesarios en la plataforma AquaGuardian v2</h3>
+  <p>La revisión del código del backend encontró cinco ajustes para recibir datos de campo correctamente:</p>
+  <ol>
+    <li><b>Hora de medición.</b> <code>MeasurementCreate</code> no tiene <code>measured_at</code>; la API usa la hora de llegada. Con datos en cola, una medición de las 3 a. m. subida a las 10 a. m. quedaría a las 10 a. m.</li>
+    <li><b>Amoníaco y nitrito.</b> Se guardan como 0.0 cuando no se envían; "no medido" se confunde con "cero" y sesga el modelo de anomalías. Deben admitir valor nulo.</li>
+    <li><b>Credencial de dispositivo.</b> La API usa tokens de usuario que expiran; el puente necesita una clave de larga duración con permiso solo de escritura de mediciones.</li>
+    <li><b>Estado del dispositivo.</b> El modelo <code>Device</code> tiene batería y última conexión pero no hay endpoint para actualizarlos.</li>
+    <li><b>Carga por lotes.</b> Un <code>POST /measurements/batch</code> para vaciar la cola después de días sin enlace.</li>
+  </ol>
+</section>
+
+<!-- Anexo -->
+<section class="ch">
+  <h2><span class="num">A</span>Anexo: alternativa solar evaluada (PVGIS)</h2>
+  <p>Antes de confirmar que la finca tiene red eléctrica se dimensionó una versión de nodo autónomo con panel solar. Se deja como referencia por si alguna poza queda lejos del cableado. Datos: PVGIS (Centro Común de Investigación de la Comisión Europea), radiación satelital NSRDB 2005–2015 para la coordenada del sitio, con el horizonte real de la Sierra; inclinación óptima 15° al sur.</p>
+  <figure><svg viewBox="0 0 640 260" role="img" aria-label="Radiación solar mensual en el sitio, panel a 15 grados: promedio entre 4.8 y 7 kWh por metro cuadrado al día; el peor mes registrado fue 3.5" ><line x1="44" x2="628" y1="224.0" y2="224.0" class="grid"/><text x="36" y="228.0" text-anchor="end" class="tick">0</text><line x1="44" x2="628" y1="172.0" y2="172.0" class="grid"/><text x="36" y="176.0" text-anchor="end" class="tick">2</text><line x1="44" x2="628" y1="120.0" y2="120.0" class="grid"/><text x="36" y="124.0" text-anchor="end" class="tick">4</text><line x1="44" x2="628" y1="68.0" y2="68.0" class="grid"/><text x="36" y="72.0" text-anchor="end" class="tick">6</text><line x1="44" x2="628" y1="16.0" y2="16.0" class="grid"/><text x="36" y="20.0" text-anchor="end" class="tick">8</text><rect x="54.7" y="48.9" width="27.3" height="175.1" class="bar"/><line x1="54.7" x2="82.0" y1="56.6" y2="56.6" class="minmark"/><text x="68.3" y="240" text-anchor="middle" class="tick">Ene</text><rect x="103.4" y="43.0" width="27.3" height="181.0" class="bar"/><line x1="103.4" x2="130.6" y1="59.1" y2="59.1" class="minmark"/><text x="117.0" y="240" text-anchor="middle" class="tick">Feb</text><rect x="152.0" y="51.1" width="27.3" height="172.9" class="bar"/><line x1="152.0" x2="179.3" y1="66.9" y2="66.9" class="minmark"/><text x="165.7" y="240" text-anchor="middle" class="tick">Mar</text><rect x="200.7" y="69.9" width="27.3" height="154.1" class="bar"/><line x1="200.7" x2="228.0" y1="86.5" y2="86.5" class="minmark"/><text x="214.3" y="240" text-anchor="middle" class="tick">Abr</text><rect x="249.4" y="87.9" width="27.3" height="136.1" class="bar"/><line x1="249.4" x2="276.6" y1="104.5" y2="104.5" class="minmark"/><text x="263.0" y="240" text-anchor="middle" class="tick">May</text><rect x="298.0" y="90.8" width="27.3" height="133.2" class="bar"/><line x1="298.0" x2="325.3" y1="104.7" y2="104.7" class="minmark"/><text x="311.7" y="240" text-anchor="middle" class="tick">Jun</text><rect x="346.7" y="88.0" width="27.3" height="136.0" class="bar"/><line x1="346.7" x2="374.0" y1="103.8" y2="103.8" class="minmark"/><text x="360.3" y="240" text-anchor="middle" class="tick">Jul</text><rect x="395.4" y="91.0" width="27.3" height="133.0" class="bar"/><line x1="395.4" x2="422.6" y1="110.2" y2="110.2" class="minmark"/><text x="409.0" y="240" text-anchor="middle" class="tick">Ago</text><rect x="444.0" y="89.9" width="27.3" height="134.1" class="bar"/><line x1="444.0" x2="471.3" y1="132.7" y2="132.7" class="minmark"/><text x="457.7" y="240" text-anchor="middle" class="tick">Sep</text><rect x="492.7" y="92.2" width="27.3" height="131.8" class="bar"/><line x1="492.7" x2="520.0" y1="103.8" y2="103.8" class="minmark"/><text x="506.3" y="240" text-anchor="middle" class="tick">Oct</text><rect x="541.4" y="85.6" width="27.3" height="138.4" class="bar"/><line x1="541.4" x2="568.6" y1="108.1" y2="108.1" class="minmark"/><text x="555.0" y="240" text-anchor="middle" class="tick">Nov</text><rect x="590.0" y="64.0" width="27.3" height="160.0" class="bar"/><line x1="590.0" x2="617.3" y1="101.3" y2="101.3" class="minmark"/><text x="603.7" y="240" text-anchor="middle" class="tick">Dic</text><line x1="44" x2="628" y1="205.5" y2="205.5" class="need"/><text x="44" y="10" class="tick">kWh/m²·día (= horas de sol pico)</text></svg>
+    <figcaption><b>Figura A1.</b> Radiación mensual sobre panel a 15°. Barras: promedio; marca roja: peor año de cada mes. Línea punteada: lo que necesita la opción A con panel de 20 W (0.74 h). El peor mes de la serie (septiembre de 2012) dio 3.5 h de sol pico.</figcaption>
+  </figure>
+  <table>
+    <thead><tr><th>Configuración (simulación aislada PVGIS)</th><th class="n">Consumo</th><th class="n">Días con batería llena</th><th class="n">Días con batería vacía</th></tr></thead>
+    <tbody>
+      <tr><td>Opción B · panel 10 W · batería 38 Wh</td><td class="n">2.1 Wh/día</td><td class="n">99.7 %</td><td class="n good">0.07 %</td></tr>
+      <tr><td>Opción A · panel 10 W · batería 84 Wh</td><td class="n">10.3 Wh/día</td><td class="n">99.6 %</td><td class="n good">0.22 %</td></tr>
+      <tr><td>Opción A · panel 20 W · batería 84 Wh</td><td class="n">10.3 Wh/día</td><td class="n">99.7 %</td><td class="n good">0.22 %</td></tr>
+    </tbody>
+  </table>
+  <p>Los pocos días con batería vacía caen en septiembre y son iguales con 10 W y 20 W, lo que apunta a huecos en la serie de datos y no a falta de panel. Un nodo solar costaría unos USD 80–130 más por poza (panel, batería, controlador).</p>
+  <h3>Referencias</h3>
+  <ul class="small">
+    <li>LoRa Alliance, <i>RP002 LoRaWAN Regional Parameters</i>, plan AU915-928.</li>
+    <li>Semtech, <i>SX1261/2 datasheet</i> y <i>LoRa Modem Designer's Guide</i> (cálculo de tiempo en aire).</li>
+    <li>Comisión Europea JRC, <i>PVGIS 5.2</i>, re.jrc.ec.europa.eu.</li>
+    <li>NASA, <i>SRTM 1 Arc-Second Global</i>, vía OpenTopoData.</li>
+    <li>DFRobot, hojas de datos SEN0169-V2, SEN0237, SEN0189, DFR0504.</li>
+    <li>Heltec Automation, <i>WiFi LoRa 32 V3 pinout</i>; Espressif, <i>ESP32-S3 datasheet</i> (ADC y pines de arranque).</li>
+  </ul>
+</section>
+
+</body>
+</html>

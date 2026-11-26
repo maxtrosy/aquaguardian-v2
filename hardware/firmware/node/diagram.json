@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "author": "AquaGuardian",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-s3-devkitc-1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "board-ds18b20", "id": "temp", "top": -120, "left": 230, "attrs": { "temperature": "27.5" } },
+    { "type": "wokwi-resistor", "id": "r_pullup", "top": -150, "left": 140, "rotate": 90, "attrs": { "value": "4700" } },
+    { "type": "wokwi-potentiometer", "id": "pot_ph", "top": 60, "left": 260, "attrs": { "label": "pH" } },
+    { "type": "wokwi-potentiometer", "id": "pot_do", "top": 160, "left": 260, "attrs": { "label": "OD" } },
+    { "type": "wokwi-potentiometer", "id": "pot_turb", "top": 260, "left": 260, "attrs": { "label": "Turbidez" } },
+    { "type": "wokwi-potentiometer", "id": "pot_bat", "top": 360, "left": 260, "attrs": { "label": "Bateria" } },
+    { "type": "wokwi-led", "id": "led_sensors", "top": 40, "left": -140, "attrs": { "color": "green", "label": "Sensores ON" } },
+    { "type": "wokwi-resistor", "id": "r_led", "top": 120, "left": -150, "rotate": 90, "attrs": { "value": "330" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+
+    [ "temp:VCC", "esp:3V3.1", "red", [] ],
+    [ "temp:GND", "esp:GND.1", "black", [] ],
+    [ "temp:DQ", "esp:7", "yellow", [] ],
+    [ "r_pullup:1", "esp:3V3.1", "red", [] ],
+    [ "r_pullup:2", "temp:DQ", "yellow", [] ],
+
+    [ "pot_ph:VCC", "esp:3V3.1", "red", [] ],
+    [ "pot_ph:GND", "esp:GND.1", "black", [] ],
+    [ "pot_ph:SIG", "esp:4", "blue", [] ],
+
+    [ "pot_do:VCC", "esp:3V3.1", "red", [] ],
+    [ "pot_do:GND", "esp:GND.1", "black", [] ],
+    [ "pot_do:SIG", "esp:5", "blue", [] ],
+
+    [ "pot_turb:VCC", "esp:3V3.1", "red", [] ],
+    [ "pot_turb:GND", "esp:GND.1", "black", [] ],
+    [ "pot_turb:SIG", "esp:6", "blue", [] ],
+
+    [ "pot_bat:VCC", "esp:3V3.1", "red", [] ],
+    [ "pot_bat:GND", "esp:GND.1", "black", [] ],
+    [ "pot_bat:SIG", "esp:2", "orange", [] ],
+
+    [ "esp:47", "r_led:1", "green", [] ],
+    [ "r_led:2", "led_sensors:A", "green", [] ],
+    [ "led_sensors:C", "esp:GND.1", "black", [] ]
+  ],
+  "dependencies": {}
+}

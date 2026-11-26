@@ -1,0 +1,289 @@
+<title>Verificación de hardware AquaGuardian</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700&family=Source+Sans+3:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: informe técnico de una columna, figuras a todo el ancho, tablas de datos con cifras alineadas */
+:root{
+  --bg:#f5f8f8; --surface:#ffffff; --fg:#14262b; --muted:#566b70; --line:#d3dfe0;
+  --water:#0f6e7c; --water-soft:#d5ecef; --ok:#1d7a46; --warn:#a86400; --bad:#b0322b;
+  --display:"Archivo",system-ui,sans-serif; --body:"Source Sans 3",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1a1d; --surface:#132428; --fg:#e2eded; --muted:#93a9ad; --line:#26393d;
+  --water:#4cc0cf; --water-soft:#163a40; --ok:#5cc98a; --warn:#e3a53c; --bad:#ef7a70; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1a1d; --surface:#132428; --fg:#e2eded; --muted:#93a9ad; --line:#26393d;
+  --water:#4cc0cf; --water-soft:#163a40; --ok:#5cc98a; --warn:#e3a53c; --bad:#ef7a70; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:16px/1.6 var(--body)}
+.wrap{max-width:980px;margin:0 auto;padding-block:40px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:44px}
+header{display:flex;flex-direction:column;gap:10px}
+.eyebrow{font:600 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--water)}
+h1{font:700 clamp(28px,4.4vw,42px)/1.1 var(--display);margin:0;text-wrap:balance}
+h2{font:700 24px/1.2 var(--display);margin:0;text-wrap:balance}
+h3{font:600 17px/1.3 var(--display);margin:0}
+p{margin:0;max-width:68ch}
+.lead{font-size:18px;color:var(--muted)}
+section{display:flex;flex-direction:column;gap:16px}
+.meta{display:flex;flex-wrap:wrap;gap:8px 20px;font:13px/1.4 var(--mono);color:var(--muted)}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.check{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.check h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.pill{font:600 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:4px 7px;border-radius:3px;white-space:nowrap}
+.pill.ok{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.pill.warn{color:var(--warn);background:color-mix(in srgb,var(--warn) 16%,transparent)}
+.pill.bad{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}
+.check p{font-size:15px;color:var(--muted)}
+figure{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.scroll{overflow-x:auto}
+figure svg{display:block;width:100%;height:auto;min-width:620px}
+figcaption{font-size:14px;color:var(--muted);max-width:80ch}
+svg text{font-family:var(--mono);fill:currentColor}
+svg{color:var(--fg)}
+.blk{fill:var(--surface);stroke:currentColor;stroke-width:1.3}
+.blk.mcu{fill:var(--water-soft);stroke:var(--water);stroke-width:1.8}
+.blk.sens{fill:var(--bg)}
+.wire{stroke:currentColor;stroke-width:1.3;fill:none}
+.wire.sig{stroke:var(--water);stroke-width:1.8}
+.wire.dash{stroke-dasharray:6 5}
+.t{font-size:12px}.ts{font-size:10.5px;fill:var(--muted)}.tb{font-size:12.5px;font-weight:600}
+.net{font-size:10.5px;fill:var(--warn);font-weight:600}
+.grid{stroke:var(--line);stroke-width:1}
+.tick{font-size:11px;fill:var(--muted)}
+.bar{fill:var(--water);opacity:.85}
+.minmark{stroke:var(--bad);stroke-width:2}
+.need{stroke:var(--warn);stroke-width:1.6;stroke-dasharray:5 4}
+.needlbl{font-size:11px;fill:var(--warn)}
+.ground{fill:var(--water-soft)}.groundline{fill:none;stroke:var(--water);stroke-width:1.6}
+.los{stroke:var(--bad);stroke-width:1.5;stroke-dasharray:5 4}.los2{stroke:var(--ok);stroke-width:1.5}
+.lbl{font-size:11px;fill:var(--bad)}.lbl2{font-size:11px;fill:var(--ok)}.peak{fill:var(--bad)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font:12px/1.4 var(--mono);color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px;background:var(--c)}
+.tablewrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;font-size:14.5px}
+th,td{padding:8px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{font:600 12px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+tr:last-child td{border-bottom:0}
+td.n{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+th.n{text-align:right}
+.good{color:var(--ok);font-weight:600}.mid{color:var(--warn);font-weight:600}.low{color:var(--bad);font-weight:600}
+code,pre{font-family:var(--mono);font-size:13px}
+pre{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px;overflow-x:auto;margin:0;line-height:1.5}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px}
+.two>*{min-width:0}
+ol,ul{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:6px;max-width:72ch}
+.note{border-left:3px solid var(--warn);padding:4px 0 4px 14px;color:var(--muted);max-width:72ch}
+</style>
+
+<div class="wrap">
+<header>
+  <span class="eyebrow">AquaGuardian · nodo LoRaWAN · 915 MHz AU915</span>
+  <h1>Verificación de hardware antes de comprar</h1>
+  <p class="lead">Qué se pudo comprobar con datos reales del sitio, simulación y compilación, y qué solo se confirma en la finca.</p>
+  <div class="meta"><span>Sitio 11.2009° N, 74.1481° W</span><span>113 m s. n. m. (PVGIS)</span><span>3 pozas · 76.7 m³</span><span>26 nov 2026</span></div>
+</header>
+
+<section>
+  <h2>Resultado</h2>
+  <div class="checks">
+    <div class="check"><h3>Energía solar del nodo <span class="pill ok">Comprobado</span></h3><p>PVGIS con 10 años de datos del sitio: un panel de 10–20 W y una LiFePO4 de 7 Ah cubren el consumo todo el año, incluso con medición cada 5 min.</p></div>
+    <div class="check"><h3>Radio dentro de la finca <span class="pill ok">Comprobado</span></h3><p>Terreno suave (83–187 m en 600 m a la redonda). Margen de 21 dB a 1 km con vegetación densa en SF7. Sobra.</p></div>
+    <div class="check"><h3>Firmware del nodo <span class="pill ok">Compila</span></h3><p>Compila para la Heltec V3 real (con RadioLib LoRaWAN) y para Wokwi. 10 de 10 pruebas de conversiones y paquete pasan en el PC.</p></div>
+    <div class="check"><h3>Paquete y decodificador <span class="pill ok">Comprobado</span></h3><p>El codificador del nodo y el decodificador del gateway usan el mismo vector de prueba; las pruebas pasan en ambos lados.</p></div>
+    <div class="check"><h3>Enlace a internet por radio <span class="pill warn">Con condiciones</span></h3><p>Hacia Santa Marta (6.6 km) una loma a 0.8 km corta la línea de vista, pero a 915 MHz quedan unos 30 dB de margen por difracción, antes de restar árboles y edificios. Posible, hay que probarlo.</p></div>
+    <div class="check"><h3>Sensores en agua real <span class="pill bad">Solo en campo</span></h3><p>Deriva, biofouling y calibración solo se validan con el piloto en la Poza 2 durante 2–4 semanas.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Sistema completo</h2>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 900 300" role="img" aria-label="Tres nodos de poza envían por LoRa a un gateway en la casa; una Raspberry Pi guarda, alarma y sube a la nube solo cuando hay enlace">
+      <defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <rect class="blk sens" x="20" y="40" width="150" height="46" rx="4"/><text class="tb" x="95" y="60" text-anchor="middle">Nodo Poza 1</text><text class="ts" x="95" y="76" text-anchor="middle">33.4 m³</text>
+      <rect class="blk sens" x="20" y="127" width="150" height="46" rx="4"/><text class="tb" x="95" y="147" text-anchor="middle">Nodo Poza 2</text><text class="ts" x="95" y="163" text-anchor="middle">14.9 m³ · piloto</text>
+      <rect class="blk sens" x="20" y="214" width="150" height="46" rx="4"/><text class="tb" x="95" y="234" text-anchor="middle">Nodo Poza 3</text><text class="ts" x="95" y="250" text-anchor="middle">28.5 m³</text>
+      <path class="wire sig" d="M170,63 C230,63 240,150 300,150" marker-end="url(#a1)"/>
+      <path class="wire sig" d="M170,150 L300,150" marker-end="url(#a1)"/>
+      <path class="wire sig" d="M170,237 C230,237 240,150 300,150" marker-end="url(#a1)"/>
+      <text class="ts" x="235" y="140" text-anchor="middle">LoRa 11 B</text><text class="ts" x="235" y="176" text-anchor="middle">cada 10 min</text>
+      <rect x="290" y="20" width="400" height="265" rx="6" fill="none" stroke="currentColor" stroke-dasharray="3 4" opacity=".5"/>
+      <text class="ts" x="300" y="36">Casa · red eléctrica + UPS</text>
+      <rect class="blk" x="305" y="122" width="140" height="56" rx="4"/><text class="tb" x="375" y="145" text-anchor="middle">Gateway</text><text class="ts" x="375" y="162" text-anchor="middle">network server local</text>
+      <path class="wire" d="M445,150 L495,150" marker-end="url(#a1)"/><text class="ts" x="470" y="142" text-anchor="middle">MQTT</text>
+      <rect class="blk mcu" x="497" y="114" width="150" height="72" rx="4"/><text class="tb" x="572" y="138" text-anchor="middle">Raspberry Pi</text><text class="ts" x="572" y="155" text-anchor="middle">cola SQLite</text><text class="ts" x="572" y="170" text-anchor="middle">umbrales locales</text>
+      <path class="wire" d="M572,186 L572,232" marker-end="url(#a1)"/><text class="ts" x="580" y="214">relé</text>
+      <rect class="blk" x="507" y="234" width="130" height="38" rx="4"/><text class="t" x="572" y="257" text-anchor="middle">Sirena / baliza</text>
+      <path class="wire" d="M572,114 L572,72" marker-end="url(#a1)"/><text class="ts" x="580" y="96">HTTP</text>
+      <rect class="blk" x="497" y="34" width="150" height="38" rx="4"/><text class="t" x="572" y="57" text-anchor="middle">Dashboard WiFi</text>
+      <rect class="blk" x="740" y="122" width="140" height="56" rx="4"/><text class="tb" x="810" y="145" text-anchor="middle">API AquaGuardian</text><text class="ts" x="810" y="162" text-anchor="middle">Render + Neon</text>
+      <path class="wire dash" d="M647,150 L738,150" marker-end="url(#a1)"/>
+      <text class="ts" x="693" y="140" text-anchor="middle">si hay enlace</text><text class="ts" x="693" y="170" text-anchor="middle">4G / Starlink</text>
+    </svg>
+    </div>
+    <figcaption>Todo lo que está dentro del recuadro funciona sin internet. La línea punteada es la única que depende de conexión: la Pi guarda las mediciones con su hora y las sube cuando hay enlace.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Esquemático del nodo</h2>
+  <p>Versión DIY (opción B) sobre Heltec WiFi LoRa 32 V3. Es la que corre el firmware y la simulación. Las alimentaciones se indican con etiquetas de red (en naranja) en lugar de cables, como en un esquemático de KiCad.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 960 500" role="img" aria-label="Esquemático del nodo: batería LiFePO4 con panel solar, buck a 5 V, Heltec V3, interruptor de sensores por GPIO47 y cuatro sensores con aisladores y divisores hacia los pines ADC">
+      <defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      <!-- energía -->
+      <rect class="blk" x="20" y="50" width="170" height="50" rx="4"/><text class="tb" x="105" y="71" text-anchor="middle">Panel solar 20 W</text><text class="ts" x="105" y="88" text-anchor="middle">Voc ≈ 22 V</text>
+      <path class="wire" d="M105,100 L105,148" marker-end="url(#a2)"/><text class="ts" x="113" y="128">PV</text>
+      <rect class="blk" x="20" y="150" width="170" height="50" rx="4"/><text class="tb" x="105" y="171" text-anchor="middle">Controlador carga</text><text class="ts" x="105" y="188" text-anchor="middle">perfil LiFePO4</text>
+      <path class="wire" d="M105,200 L105,248" marker-end="url(#a2)"/><text class="ts" x="113" y="228">BAT</text>
+      <rect class="blk" x="20" y="250" width="170" height="50" rx="4"/><text class="tb" x="105" y="271" text-anchor="middle">LiFePO4 12.8 V 7 Ah</text><text class="ts" x="105" y="288" text-anchor="middle">fusible 2 A</text>
+      <text class="net" x="195" y="190">+12V (salida carga)</text>
+      <!-- buck y divisor -->
+      <text class="net" x="232" y="353" text-anchor="end">+12V</text>
+      <rect class="blk" x="240" y="338" width="130" height="50" rx="4"/><text class="tb" x="305" y="359" text-anchor="middle">Buck 12→5 V</text><text class="ts" x="305" y="376" text-anchor="middle">1 A, Iq &lt; 50 µA</text>
+      <path class="wire" d="M370,363 L420,363"/><text class="net" x="395" y="356" text-anchor="middle">+5V</text>
+      <text class="net" x="232" y="433" text-anchor="end">+12V</text>
+      <rect class="blk" x="240" y="418" width="130" height="50" rx="4"/><text class="tb" x="305" y="439" text-anchor="middle">Divisor 100k / 22k</text><text class="ts" x="305" y="456" text-anchor="middle">14.6 V → 2.63 V</text>
+      <path class="wire sig" d="M370,443 L420,443"/>
+      <!-- MCU -->
+      <rect class="blk mcu" x="420" y="60" width="200" height="410" rx="5"/>
+      <text class="tb" x="520" y="84" text-anchor="middle">Heltec WiFi LoRa 32 V3</text><text class="ts" x="520" y="100" text-anchor="middle">ESP32-S3 + SX1262</text>
+      <path class="wire" d="M520,60 L520,22"/><path class="wire" d="M508,22 L532,22 M512,16 L528,16 M516,10 L524,10"/><text class="ts" x="540" y="28">antena 915 MHz, u.FL</text>
+      <text class="t" x="428" y="367">5V</text><text class="t" x="428" y="447">GPIO2 ADC</text><text class="t" x="428" y="407">GND común</text>
+      <text class="t" x="612" y="129" text-anchor="end">GPIO47</text>
+      <text class="t" x="612" y="214" text-anchor="end">GPIO4 ADC</text>
+      <text class="t" x="612" y="294" text-anchor="end">GPIO5 ADC</text>
+      <text class="t" x="612" y="374" text-anchor="end">GPIO6 ADC</text>
+      <text class="t" x="612" y="439" text-anchor="end">GPIO7 1-Wire</text>
+      <!-- interruptor -->
+      <path class="wire sig" d="M620,125 L660,125"/>
+      <rect class="blk" x="660" y="100" width="135" height="50" rx="4"/><text class="tb" x="727" y="121" text-anchor="middle">Interruptor 5 V</text><text class="ts" x="727" y="138" text-anchor="middle">AO3401 + 2N7002</text>
+      <text class="net" x="727" y="94" text-anchor="middle">+5V entra</text>
+      <path class="wire" d="M795,125 L835,125"/><text class="net" x="840" y="129">+5V_SENS</text>
+      <!-- pH -->
+      <path class="wire sig" d="M620,210 L660,210"/>
+      <rect class="blk" x="660" y="185" width="135" height="50" rx="4"/><text class="tb" x="727" y="206" text-anchor="middle">Aislador</text><text class="ts" x="727" y="223" text-anchor="middle">DFR0504</text>
+      <path class="wire sig" d="M795,210 L815,210"/>
+      <rect class="blk sens" x="815" y="185" width="130" height="50" rx="4"/><text class="tb" x="880" y="206" text-anchor="middle">pH V2</text><text class="ts" x="880" y="223" text-anchor="middle">sonda industrial</text>
+      <text class="net" x="880" y="250" text-anchor="middle">+5V_SENS</text>
+      <!-- OD -->
+      <path class="wire sig" d="M620,290 L660,290"/>
+      <rect class="blk" x="660" y="265" width="135" height="50" rx="4"/><text class="tb" x="727" y="286" text-anchor="middle">Aislador</text><text class="ts" x="727" y="303" text-anchor="middle">DFR0504</text>
+      <path class="wire sig" d="M795,290 L815,290"/>
+      <rect class="blk sens" x="815" y="265" width="130" height="50" rx="4"/><text class="tb" x="880" y="286" text-anchor="middle">Oxígeno disuelto</text><text class="ts" x="880" y="303" text-anchor="middle">SEN0237 galvánico</text>
+      <text class="net" x="880" y="330" text-anchor="middle">+5V_SENS</text>
+      <!-- turbidez -->
+      <path class="wire sig" d="M620,370 L660,370"/>
+      <rect class="blk" x="660" y="345" width="135" height="50" rx="4"/><text class="tb" x="727" y="366" text-anchor="middle">Divisor 10k/20k</text><text class="ts" x="727" y="383" text-anchor="middle">4.5 V → 3.0 V</text>
+      <path class="wire sig" d="M795,370 L815,370"/>
+      <rect class="blk sens" x="815" y="345" width="130" height="50" rx="4"/><text class="tb" x="880" y="366" text-anchor="middle">Turbidez</text><text class="ts" x="880" y="383" text-anchor="middle">SEN0189 en resina</text>
+      <text class="net" x="880" y="410" text-anchor="middle">+5V_SENS</text>
+      <!-- temperatura -->
+      <path class="wire sig" d="M620,435 L660,435"/>
+      <rect class="blk" x="660" y="420" width="135" height="40" rx="4"/><text class="tb" x="727" y="438" text-anchor="middle">Pull-up 4.7k</text><text class="ts" x="727" y="452" text-anchor="middle">a 3V3</text>
+      <path class="wire sig" d="M795,440 L815,440"/>
+      <rect class="blk sens" x="815" y="420" width="130" height="40" rx="4"/><text class="tb" x="880" y="438" text-anchor="middle">DS18B20</text><text class="ts" x="880" y="452" text-anchor="middle">sumergible</text>
+      <text class="net" x="880" y="476" text-anchor="middle">3V3</text>
+    </svg>
+    </div>
+    <figcaption>Los sensores solo reciben 5 V durante la medición (GPIO47 en alto, unos 50 s cada 10 min). Los aisladores evitan que las sondas de pH y oxígeno se interfieran en la misma agua; el divisor baja la salida de turbidez de 4.5 V al rango del ADC del ESP32.</figcaption>
+  </figure>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Señal</th><th>Pin</th><th>Rango en el pin</th><th>Conversión en firmware</th></tr></thead>
+    <tbody>
+      <tr><td>pH</td><td><code>GPIO4</code></td><td>0–3.0 V</td><td>2 puntos (buffers 7.0 y 4.0) + compensación de Nernst</td></tr>
+      <tr><td>Oxígeno disuelto</td><td><code>GPIO5</code></td><td>0–3.0 V</td><td>1 punto en aire saturado + tabla de saturación 0–40 °C</td></tr>
+      <tr><td>Turbidez</td><td><code>GPIO6</code></td><td>0–3.0 V (×1.5)</td><td>curva del fabricante, válida de 2.5 a 4.2 V</td></tr>
+      <tr><td>Temperatura</td><td><code>GPIO7</code></td><td>digital 1-Wire</td><td>mediana de 5 lecturas, descarta fuera de −20…60 °C</td></tr>
+      <tr><td>Batería</td><td><code>GPIO2</code></td><td>0–2.63 V</td><td>× 122/22</td></tr>
+      <tr><td>Encender sensores</td><td><code>GPIO47</code></td><td>salida</td><td>alto durante la medición</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section>
+  <h2>Energía solar con datos del sitio</h2>
+  <p>PVGIS (Centro Común de Investigación de la Comisión Europea) usa datos satelitales NSRDB 2005–2015 para esta coordenada, con el horizonte real de la Sierra (hasta 10° al oriente). Ángulo óptimo calculado: 15° mirando al sur.</p>
+  <figure>
+    <div class="scroll"><svg viewBox="0 0 640 260" role="img" aria-label="Radiación solar mensual en el sitio, panel a 15 grados: promedio entre 4.8 y 7 kWh por metro cuadrado al día; el peor mes registrado fue 3.5" class="chart"><line x1="44" x2="628" y1="224.0" y2="224.0" class="grid"/><text x="36" y="228.0" text-anchor="end" class="tick">0</text><line x1="44" x2="628" y1="172.0" y2="172.0" class="grid"/><text x="36" y="176.0" text-anchor="end" class="tick">2</text><line x1="44" x2="628" y1="120.0" y2="120.0" class="grid"/><text x="36" y="124.0" text-anchor="end" class="tick">4</text><line x1="44" x2="628" y1="68.0" y2="68.0" class="grid"/><text x="36" y="72.0" text-anchor="end" class="tick">6</text><line x1="44" x2="628" y1="16.0" y2="16.0" class="grid"/><text x="36" y="20.0" text-anchor="end" class="tick">8</text><rect x="54.7" y="48.9" width="27.3" height="175.1" class="bar"/><line x1="54.7" x2="82.0" y1="56.6" y2="56.6" class="minmark"/><text x="68.3" y="240" text-anchor="middle" class="tick">Ene</text><rect x="103.4" y="43.0" width="27.3" height="181.0" class="bar"/><line x1="103.4" x2="130.6" y1="59.1" y2="59.1" class="minmark"/><text x="117.0" y="240" text-anchor="middle" class="tick">Feb</text><rect x="152.0" y="51.1" width="27.3" height="172.9" class="bar"/><line x1="152.0" x2="179.3" y1="66.9" y2="66.9" class="minmark"/><text x="165.7" y="240" text-anchor="middle" class="tick">Mar</text><rect x="200.7" y="69.9" width="27.3" height="154.1" class="bar"/><line x1="200.7" x2="228.0" y1="86.5" y2="86.5" class="minmark"/><text x="214.3" y="240" text-anchor="middle" class="tick">Abr</text><rect x="249.4" y="87.9" width="27.3" height="136.1" class="bar"/><line x1="249.4" x2="276.6" y1="104.5" y2="104.5" class="minmark"/><text x="263.0" y="240" text-anchor="middle" class="tick">May</text><rect x="298.0" y="90.8" width="27.3" height="133.2" class="bar"/><line x1="298.0" x2="325.3" y1="104.7" y2="104.7" class="minmark"/><text x="311.7" y="240" text-anchor="middle" class="tick">Jun</text><rect x="346.7" y="88.0" width="27.3" height="136.0" class="bar"/><line x1="346.7" x2="374.0" y1="103.8" y2="103.8" class="minmark"/><text x="360.3" y="240" text-anchor="middle" class="tick">Jul</text><rect x="395.4" y="91.0" width="27.3" height="133.0" class="bar"/><line x1="395.4" x2="422.6" y1="110.2" y2="110.2" class="minmark"/><text x="409.0" y="240" text-anchor="middle" class="tick">Ago</text><rect x="444.0" y="89.9" width="27.3" height="134.1" class="bar"/><line x1="444.0" x2="471.3" y1="132.7" y2="132.7" class="minmark"/><text x="457.7" y="240" text-anchor="middle" class="tick">Sep</text><rect x="492.7" y="92.2" width="27.3" height="131.8" class="bar"/><line x1="492.7" x2="520.0" y1="103.8" y2="103.8" class="minmark"/><text x="506.3" y="240" text-anchor="middle" class="tick">Oct</text><rect x="541.4" y="85.6" width="27.3" height="138.4" class="bar"/><line x1="541.4" x2="568.6" y1="108.1" y2="108.1" class="minmark"/><text x="555.0" y="240" text-anchor="middle" class="tick">Nov</text><rect x="590.0" y="64.0" width="27.3" height="160.0" class="bar"/><line x1="590.0" x2="617.3" y1="101.3" y2="101.3" class="minmark"/><text x="603.7" y="240" text-anchor="middle" class="tick">Dic</text><line x1="44" x2="628" y1="205.5" y2="205.5" class="need"/><text x="626" y="199.5" text-anchor="end" class="needlbl">mínimo necesario, opción A con panel de 20 W (0.74 h)</text><text x="44" y="10" class="tick">kWh/m²·día (= horas de sol pico)</text></svg></div>
+    <div class="legend"><span style="--c:var(--water)">promedio del mes</span><span style="--c:var(--bad)">peor año de ese mes</span><span style="--c:var(--warn)">lo que necesita el nodo</span></div>
+    <figcaption>El peor mes de toda la serie (septiembre de 2012) dio 3.5 h de sol pico, casi 5 veces lo que necesita la opción A con un panel de 20 W. Octubre y noviembre son los meses más bajos en promedio.</figcaption>
+  </figure>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Configuración (simulación aislada PVGIS)</th><th class="n">Consumo</th><th class="n">Días con batería llena</th><th class="n">Días con batería vacía</th></tr></thead>
+    <tbody>
+      <tr><td>Opción B · panel 10 W · batería 38 Wh</td><td class="n">2.1 Wh/día</td><td class="n">99.7 %</td><td class="n good">0.07 %</td></tr>
+      <tr><td>Opción A · panel 10 W · batería 84 Wh</td><td class="n">10.3 Wh/día</td><td class="n">99.6 %</td><td class="n good">0.22 %</td></tr>
+      <tr><td>Opción A · panel 20 W · batería 84 Wh (recomendado)</td><td class="n">10.3 Wh/día</td><td class="n">99.7 %</td><td class="n good">0.22 %</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Los pocos días de batería vacía caen siempre en septiembre y son casi iguales con 10 W y con 20 W. Eso indica huecos en la serie de datos, no falta de panel. El consumo de 10.3 Wh/día es el caso más exigente: opción A midiendo cada 5 min todo el día.</p>
+</section>
+
+<section>
+  <h2>Radio</h2>
+  <div class="two">
+    <div class="tablewrap"><table>
+      <thead><tr><th class="n">Distancia</th><th class="n">Follaje</th><th class="n">Señal</th><th class="n">Margen SF7</th><th class="n">Margen SF9</th></tr></thead>
+      <tbody>
+        <tr><td class="n">100 m</td><td class="n">20 m</td><td class="n">−66 dBm</td><td class="n good">58 dB</td><td class="n good">64 dB</td></tr>
+        <tr><td class="n">300 m</td><td class="n">50 m</td><td class="n">−81 dBm</td><td class="n good">43 dB</td><td class="n good">49 dB</td></tr>
+        <tr><td class="n">500 m</td><td class="n">80 m</td><td class="n">−89 dBm</td><td class="n good">35 dB</td><td class="n good">40 dB</td></tr>
+        <tr><td class="n">1 km</td><td class="n">150 m</td><td class="n">−103 dBm</td><td class="n good">21 dB</td><td class="n good">27 dB</td></tr>
+        <tr><td class="n">2 km</td><td class="n">250 m</td><td class="n">−118 dBm</td><td class="n mid">6.5 dB</td><td class="n good">12 dB</td></tr>
+      </tbody>
+    </table></div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <p>Supuestos: nodo a 14 dBm con antena de 2 dBi, gateway con antena de 5 dBi y 1.5 dB de cable, pérdida de espacio libre + modelo de vegetación de Weissberger + 6 dB por humedad y montaje junto al agua. Se pide al menos 10 dB de margen.</p>
+      <p>Tiempo en el aire del paquete (24 bytes con cabecera LoRaWAN): <strong>62 ms en SF7</strong>, 206 ms en SF9, 371 ms en SF10. SF11 y SF12 superan el límite de 400 ms por transmisión de AU915, así que el nodo se queda en SF7–SF10.</p>
+    </div>
+  </div>
+  <figure>
+    <div class="scroll"><svg viewBox="0 0 640 240" role="img" aria-label="Perfil del terreno de la finca a Santa Marta, 8.1 km: una loma a 0.8 km de la finca corta la línea de vista con un mástil de 8 metros" class="chart"><line x1="44" x2="628" y1="206.0" y2="206.0" class="grid"/><text x="36" y="210.0" text-anchor="end" class="tick">0</text><line x1="44" x2="628" y1="158.5" y2="158.5" class="grid"/><text x="36" y="162.5" text-anchor="end" class="tick">40</text><line x1="44" x2="628" y1="111.0" y2="111.0" class="grid"/><text x="36" y="115.0" text-anchor="end" class="tick">80</text><line x1="44" x2="628" y1="63.5" y2="63.5" class="grid"/><text x="36" y="67.5" text-anchor="end" class="tick">120</text><line x1="44" x2="628" y1="16.0" y2="16.0" class="grid"/><text x="36" y="20.0" text-anchor="end" class="tick">160</text><text x="44.0" y="222" text-anchor="middle" class="tick">0 km</text><text x="187.4" y="222" text-anchor="middle" class="tick">2 km</text><text x="330.8" y="222" text-anchor="middle" class="tick">4 km</text><text x="474.1" y="222" text-anchor="middle" class="tick">6 km</text><text x="617.5" y="222" text-anchor="middle" class="tick">8 km</text><polygon points="44.0,206.0 44.0,77.8 49.9,78.9 55.8,86.1 61.7,86.1 67.6,70.6 73.5,70.6 79.4,77.8 85.3,84.9 91.2,78.9 97.1,70.6 103.0,67.1 108.9,90.8 114.8,108.6 120.7,105.1 126.6,93.2 132.5,80.1 138.4,73.0 144.3,92.0 150.2,107.4 156.1,120.5 162.0,141.9 167.9,145.4 173.8,152.6 179.7,153.8 185.6,158.5 191.5,158.5 197.4,162.1 203.3,164.4 209.2,166.8 215.1,164.4 221.0,164.4 226.9,164.4 232.8,164.4 238.7,168.0 244.6,165.6 250.5,166.8 256.4,170.4 262.3,169.2 268.2,170.4 274.1,170.4 280.0,172.8 285.9,172.8 291.8,176.3 297.7,175.1 303.6,175.1 309.5,175.1 315.4,173.9 321.3,175.1 327.2,178.7 333.1,176.3 338.9,173.9 344.8,177.5 350.7,176.3 356.6,181.1 362.5,185.8 368.4,182.2 374.3,177.5 380.2,177.5 386.1,176.3 392.0,183.4 397.9,178.7 403.8,178.7 409.7,182.2 415.6,177.5 421.5,179.9 427.4,187.0 433.3,184.6 439.2,185.8 445.1,185.8 451.0,189.4 456.9,187.0 462.8,185.8 468.7,190.6 474.6,194.1 480.5,189.4 486.4,183.4 492.3,188.2 498.2,187.0 504.1,188.2 510.0,188.2 515.9,187.0 521.8,185.8 527.7,187.0 533.6,189.4 539.5,189.4 545.4,190.6 551.3,192.9 557.2,192.9 563.1,191.8 569.0,194.1 574.9,192.9 580.8,195.3 586.7,197.7 592.6,194.1 598.5,189.4 604.4,187.0 610.3,194.1 616.2,198.9 622.1,194.1 628.0,192.9 628.0,206.0" class="ground"/><polyline points="44.0,77.8 49.9,78.9 55.8,86.1 61.7,86.1 67.6,70.6 73.5,70.6 79.4,77.8 85.3,84.9 91.2,78.9 97.1,70.6 103.0,67.1 108.9,90.8 114.8,108.6 120.7,105.1 126.6,93.2 132.5,80.1 138.4,73.0 144.3,92.0 150.2,107.4 156.1,120.5 162.0,141.9 167.9,145.4 173.8,152.6 179.7,153.8 185.6,158.5 191.5,158.5 197.4,162.1 203.3,164.4 209.2,166.8 215.1,164.4 221.0,164.4 226.9,164.4 232.8,164.4 238.7,168.0 244.6,165.6 250.5,166.8 256.4,170.4 262.3,169.2 268.2,170.4 274.1,170.4 280.0,172.8 285.9,172.8 291.8,176.3 297.7,175.1 303.6,175.1 309.5,175.1 315.4,173.9 321.3,175.1 327.2,178.7 333.1,176.3 338.9,173.9 344.8,177.5 350.7,176.3 356.6,181.1 362.5,185.8 368.4,182.2 374.3,177.5 380.2,177.5 386.1,176.3 392.0,183.4 397.9,178.7 403.8,178.7 409.7,182.2 415.6,177.5 421.5,179.9 427.4,187.0 433.3,184.6 439.2,185.8 445.1,185.8 451.0,189.4 456.9,187.0 462.8,185.8 468.7,190.6 474.6,194.1 480.5,189.4 486.4,183.4 492.3,188.2 498.2,187.0 504.1,188.2 510.0,188.2 515.9,187.0 521.8,185.8 527.7,187.0 533.6,189.4 539.5,189.4 545.4,190.6 551.3,192.9 557.2,192.9 563.1,191.8 569.0,194.1 574.9,192.9 580.8,195.3 586.7,197.7 592.6,194.1 598.5,189.4 604.4,187.0 610.3,194.1 616.2,198.9 622.1,194.1 628.0,192.9" class="groundline"/><line x1="44.0" y1="68.2" x2="628.0" y2="175.1" class="los"/><line x1="44.0" y1="48.1" x2="628.0" y2="175.1" class="los2"/><text x="50.0" y="42.1" class="lbl2">mástil 25 m: despeja</text><text x="50.0" y="84.2" class="lbl">mástil 8 m: bloqueado</text><circle cx="103.0" cy="67.1" r="4" class="peak"/><text x="111.0" y="59.1" class="tick">loma 117 m</text><text x="44.0" y="107.8" class="tick">finca 108 m</text><text x="628.0" y="182.9" text-anchor="end" class="tick">Santa Marta 11 m</text><text x="44" y="10" class="tick">altura (m s. n. m.)</text></svg></div>
+    <figcaption>Perfil SRTM de 30 m de la finca a Santa Marta (8.1 km), con la zona de Fresnel a 915 MHz. La loma está a 0.8 km de la finca: con un mástil de 8 m queda bloqueada y se necesitan unos 25 m para despejar. Hacia Bonda (4.1 km) la loma está a 0.3 km y harían falta 30 m. Despejar la zona de Fresnel no es obligatorio para LoRa: recalculando la ruta de Radio Mobile (finca → 11.2317, −74.1996, 6.6 km) a 915 MHz con antenas de 2 m, la difracción en la loma cuesta unos 18 dB y la señal llega a cerca de −100 dBm, unos 30 dB sobre la sensibilidad en SF9. Falta restar la vegetación y la ciudad, que pueden quitar de 10 a 30 dB.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>Firmware y simulación</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Prueba</th><th>Resultado</th><th class="n">Memoria</th></tr></thead>
+    <tbody>
+      <tr><td><code>pio test -e native</code> · conversiones pH, OD, turbidez, batería, mediana y paquete</td><td class="good">10 / 10 pasan</td><td class="n">—</td></tr>
+      <tr><td><code>node --test</code> · decodificador del gateway con el mismo vector del firmware</td><td class="good">4 / 4 pasan</td><td class="n">—</td></tr>
+      <tr><td><code>pio run -e heltec_v3</code> · firmware real con LoRaWAN AU915</td><td class="good">Compila</td><td class="n">RAM 7.6 % · Flash 10.8 %</td></tr>
+      <tr><td><code>pio run -e wokwi</code> · firmware para el simulador</td><td class="good">Compila</td><td class="n">RAM 6.9 % · Flash 9.9 %</td></tr>
+    </tbody>
+  </table></div>
+  <div class="two">
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <h3>Probarlo en Wokwi</h3>
+      <ol>
+        <li>Instalar la extensión Wokwi en VS Code (licencia gratuita).</li>
+        <li>Compilar: <code>pio run -e wokwi</code> en <code>hardware/firmware/node</code>.</li>
+        <li>Abrir <code>diagram.json</code> y pulsar Play.</li>
+        <li>Mover los potenciómetros pH, OD y Turbidez y la temperatura del DS18B20: el monitor serial muestra los valores y el paquete en hex cada 10 s.</li>
+      </ol>
+    </div>
+    <pre>ejemplo de salida del monitor serial
+
+[#1] T=27.50 C  pH=7.00  OD=6.12 mg/L
+     Turb=23.5 NTU  Bat=13150 mV  flags=0x00
+payload: 0ABE02BC026400EB335E00</pre>
+  </div>
+  <p class="note">Wokwi no simula el radio SX1262. La parte LoRaWAN se compila y se revisa contra la API de RadioLib, pero el primer join real ocurre con el gateway en la mesa.</p>
+</section>
+
+<section>
+  <h2>Lo que solo se confirma en la finca</h2>
+  <ul>
+    <li>Distancia real casa–pozas y obstáculos: una prueba de 10 minutos con el nodo y el gateway muestra el RSSI y el SNR reales.</li>
+    <li>Señal 4G en la loma cercana, con un celular de cada operador.</li>
+    <li>Comportamiento de las sondas en el agua: deriva del pH, membrana del oxígeno, algas en la turbidez.</li>
+    <li>Sombra real sobre los paneles (árboles cercanos), que PVGIS no ve.</li>
+    <li>Umbrales de oxígeno y temperatura según la especie que se cría.</li>
+  </ul>
+</section>
+</div>

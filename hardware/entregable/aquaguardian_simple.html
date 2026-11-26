@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>AquaGuardian — Qué es y en qué estado está</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;700&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+@page{size:A4;margin:11mm 14mm 10mm}
+:root{--fg:#15262a;--muted:#5b6d71;--line:#d5dfe0;--soft:#eef5f6;--water:#0e6977;--water2:#d3eaee;--ok:#1d7a46;--okbg:#e3f2e9;--warn:#9a5d00;--warnbg:#f8ecd8;--gray:#5b6d71;--graybg:#edf0f1;
+  --display:"Archivo",Arial,sans-serif;--body:"Source Sans 3",Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;background:#fff;color:var(--fg);font:9.4pt/1.38 var(--body);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+header{border-bottom:1.5pt solid var(--water);padding-bottom:5pt;margin-bottom:4pt}
+.kick{font:700 8pt var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--water)}
+h1{font:700 19pt/1.1 var(--display);margin:2pt 0 3pt}
+.lead{font-size:10.3pt;color:var(--muted)}
+h2{font:700 11.5pt var(--display);margin:8pt 0 4pt;color:var(--water)}
+p{margin:0 0 6pt}
+.does{display:grid;grid-template-columns:repeat(4,1fr);gap:8pt}
+.does div{border:1pt solid var(--line);border-top:3pt solid var(--water);padding:7pt 9pt}
+.does b{display:block;font:700 10.5pt var(--display);margin-bottom:2pt}
+.does span{font-size:8.9pt;color:var(--muted);line-height:1.35;display:block}
+figure{margin:2pt 0 0}
+svg{display:block;width:100%;height:auto}
+svg text{font-family:"Source Sans 3",Arial,sans-serif}
+table{width:100%;border-collapse:collapse;font-size:9.1pt}
+th{font:700 8pt var(--body);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;border-bottom:1pt solid var(--fg);padding:3pt 6pt}
+td{border-bottom:.6pt solid var(--line);padding:3pt 6pt;vertical-align:top}
+td:first-child{font-weight:600;width:27%}
+td:last-child{width:15%}
+.pill{display:inline-block;font:700 7.6pt var(--body);text-transform:uppercase;letter-spacing:.04em;padding:1.5pt 6pt;border-radius:9pt;white-space:nowrap;margin-bottom:2pt}
+.ok{color:var(--ok);background:var(--okbg)}.wa{color:var(--warn);background:var(--warnbg)}.pe{color:var(--gray);background:var(--graybg)}
+ol{margin:0;padding-left:15pt}li{margin-bottom:1.5pt}
+.cols{display:grid;grid-template-columns:1.15fr 1fr;gap:14pt}
+.box{background:var(--soft);border-left:4pt solid var(--water);padding:6pt 11pt;margin-top:8pt}
+.box p{margin:0}
+</style>
+</head>
+<body>
+<header>
+  <div class="kick">AquaGuardian · resumen para el cliente · noviembre de 2026</div>
+  <h1>Qué es AquaGuardian y en qué estado está</h1>
+  <div class="lead">Un sistema que vigila la calidad del agua de los estanques de peces, detecta problemas a tiempo y los muestra en la web y el celular.</div>
+</header>
+
+<h2>Qué hace</h2>
+<div class="does">
+  <div><b>Mide el agua</b><span>Oxígeno, temperatura, pH y turbidez de cada estanque, de forma continua. Amoníaco y nitrito se miden con kit semanal.</span></div>
+  <div><b>Detecta problemas</b><span>Una inteligencia artificial y reglas de seguridad identifican cuándo el agua se sale de lo normal y qué tan grave es.</span></div>
+  <div><b>Alerta y recomienda</b><span>Genera alertas (normal, atención, crítico) y sugiere qué hacer, por ejemplo encender el aireador.</span></div>
+  <div><b>Se consulta en línea</b><span>Panel web y móvil con el estado, las gráficas y el historial de cada estanque, con acceso por usuario.</span></div>
+</div>
+
+<h2>Cómo encajan las partes</h2>
+<figure>
+  <svg viewBox="0 0 900 118" role="img" aria-label="Sensores en los estanques (en diseño) envían datos a la plataforma AquaGuardian (lista), que se consulta en la web y el celular (listo)">
+    <defs><marker id="m" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#15262a"/></marker></defs>
+    <rect x="4" y="14" width="250" height="78" rx="6" fill="#f8ecd8" stroke="#9a5d00" stroke-dasharray="5 4" stroke-width="1.4"/>
+    <text x="129" y="40" text-anchor="middle" font-size="16" font-weight="700" fill="#15262a">Sensores en los estanques</text>
+    <text x="129" y="60" text-anchor="middle" font-size="13" fill="#5b6d71">miden el agua y la envían por radio</text>
+    <text x="129" y="80" text-anchor="middle" font-size="12.5" font-weight="700" fill="#9a5d00">EN DISEÑO</text>
+    <path d="M254,53 L318,53" stroke="#15262a" stroke-width="2" marker-end="url(#m)"/>
+    <rect x="320" y="6" width="290" height="94" rx="6" fill="#e3f2e9" stroke="#1d7a46" stroke-width="1.6"/>
+    <text x="465" y="32" text-anchor="middle" font-size="16" font-weight="700" fill="#15262a">Plataforma AquaGuardian</text>
+    <text x="465" y="52" text-anchor="middle" font-size="13" fill="#5b6d71">guarda los datos, los analiza con IA</text>
+    <text x="465" y="68" text-anchor="middle" font-size="13" fill="#5b6d71">y genera alertas y recomendaciones</text>
+    <text x="465" y="89" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d7a46">LISTA Y EN LÍNEA</text>
+    <path d="M610,53 L674,53" stroke="#15262a" stroke-width="2" marker-end="url(#m)"/>
+    <rect x="676" y="14" width="220" height="78" rx="6" fill="#e3f2e9" stroke="#1d7a46" stroke-width="1.6"/>
+    <text x="786" y="40" text-anchor="middle" font-size="16" font-weight="700" fill="#15262a">Web y celular</text>
+    <text x="786" y="60" text-anchor="middle" font-size="13" fill="#5b6d71">el dueño consulta desde donde esté</text>
+    <text x="786" y="80" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1d7a46">LISTO</text>
+    <text x="450" y="114" text-anchor="middle" font-size="12" fill="#5b6d71">Mientras no hay sensores, la plataforma funciona y se probó con datos simulados que imitan agua real.</text>
+  </svg>
+</figure>
+
+<h2>Lo que hay hasta el momento</h2>
+<table>
+  <thead><tr><th>Componente</th><th>Qué hay</th><th>Estado</th></tr></thead>
+  <tbody>
+    <tr><td>Página web y versión móvil</td><td>Publicada en internet: panel general, tendencias, estado por estanque, alertas, dispositivos y ajustes.</td><td><span class="pill ok">Lista</span></td></tr>
+    <tr><td>Usuarios y permisos</td><td>Cuentas con contraseña y 4 perfiles (administrador, dueño, técnico, solo lectura); cada usuario ve solo sus estanques. Invitaciones por correo.</td><td><span class="pill ok">Lista</span></td></tr>
+    <tr><td>Estanques, mediciones y alertas</td><td>Registro de estanques y mediciones, historial, alertas con su resolución y recomendaciones automáticas. Umbrales configurables por estanque.</td><td><span class="pill ok">Lista</span></td></tr>
+    <tr><td>Inteligencia artificial</td><td>Modelo que aprende cómo es el agua normal y marca lo que no se parece, con 4 niveles de gravedad. Entrenado con datos simulados (agua sana y 7 tipos de problema). Hoy, en línea, funciona el respaldo por reglas.</td><td><span class="pill ok">Lista</span> <span class="pill wa">falta datos reales</span></td></tr>
+    <tr><td>Calidad y seguridad</td><td>Cerca de 200 pruebas automáticas, revisión automática en cada cambio, monitoreo del servidor y protecciones de seguridad.</td><td><span class="pill ok">Lista</span></td></tr>
+    <tr><td>Equipos de medición (hardware)</td><td>Diseño completo: sensores por estanque, antena y radio sin internet, circuitos, programa de los equipos probado en simulación y presupuesto.</td><td><span class="pill wa">Diseñado</span></td></tr>
+    <tr><td>Instalación en la finca</td><td>Compra, montaje de sensores y antena, conexión a internet o puente de radio a Santa Marta.</td><td><span class="pill pe">Pendiente</span></td></tr>
+  </tbody>
+</table>
+
+<div class="cols">
+  <div>
+    <h2>Próximos pasos</h2>
+    <ol>
+      <li>Ajustar la plataforma para recibir datos directamente de los equipos.</li>
+      <li>Piloto con un estanque durante 2 a 4 semanas (USD 750–1 230).</li>
+      <li>Definir la conexión: 4G, puente de radio a Santa Marta o Starlink.</li>
+      <li>Instalar los demás estanques y reentrenar la IA con el agua real de la finca.</li>
+    </ol>
+  </div>
+  <div>
+    <h2>Dónde verlo</h2>
+    <p><b>Web:</b> aquaguardian-v2.vercel.app<br>
+    <b>Documentos de apoyo:</b> diseño técnico del hardware (25 páginas) y resumen técnico de la plataforma (1 página).</p>
+  </div>
+</div>
+
+<div class="box"><p><b>En resumen:</b> el software ya está construido, publicado y probado: se puede entrar, ver estanques, registrar mediciones y recibir alertas. Lo que falta es la parte física en la finca, que ya está diseñada, para que los datos lleguen solos desde los estanques.</p></div>
+</body>
+</html>
