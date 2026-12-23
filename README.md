@@ -1,53 +1,45 @@
 # AquaGuardian v2
 
-Sistema inteligente de monitoreo de calidad de agua para estanques acuícolas.
-Detecta anomalías en tiempo real usando un motor híbrido: PyTorch Autoencoder + reglas de fallback.
+[![CI](https://github.com/maxtrosy/aquaguardian-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/maxtrosy/aquaguardian-v2/actions/workflows/ci.yml)
 
-## URLs de producción
+**English** · [Español](README_ES.md)
 
-| Servicio | URL |
-|---|---|
-| Frontend | https://aquaguardian-v2.vercel.app/ |
-| Backend API | https://aquaguardian-api-cz91.onrender.com |
-| Swagger | https://aquaguardian-api-cz91.onrender.com/docs |
-| Health | https://aquaguardian-api-cz91.onrender.com/health |
+Water-quality monitoring for fish farms. A farm logs the readings of each pond, and the API raises an alert when one is abnormal.
 
-## Stack
+[Open the app](https://aquaguardian-v2.vercel.app/) · [API docs (Swagger)](https://aquaguardian-api-cz91.onrender.com/docs)
 
-| Capa | Tecnología |
-|---|---|
-| Frontend | Vite + React + TypeScript |
-| Backend | FastAPI + Python 3.10+ |
-| Base de datos | PostgreSQL (Neon) |
-| ORM | SQLAlchemy + Alembic |
-| IA | PyTorch Autoencoder (local) / Rules fallback (producción) |
-| Deploy backend | Render |
-| Deploy frontend | Vercel |
+The API runs on a free plan, so the first request can take about a minute.
 
-## Estructura del repositorio
+## What is in it
 
-```
-aquaguardian-v2/
-├── apps/
-│   ├── api/          # FastAPI backend
-│   └── frontend/     # React + Vite frontend
-├── ml/               # Scripts de entrenamiento PyTorch
-├── docs/             # Documentación técnica
-├── infra/            # Docker y configuración
-└── scripts/          # Scripts de utilidad
+- **API:** FastAPI with 51 endpoints, JWT sign-in, and access by role and by assigned pond.
+- **Data:** PostgreSQL through SQLAlchemy, 10 models and 5 Alembic migrations.
+- **Anomaly detection:** a rules engine and a PyTorch autoencoder behind the same endpoint. The `engine` field of each response says which one answered.
+- **Web app:** React, TypeScript and Vite.
+- **Tests:** 198 automated tests. GitHub Actions runs them on every change to the main branch, along with the front-end build.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  W[React web app on Vercel] -->|REST| A[FastAPI on Render]
+  A --> S[Services]
+  S --> R[SQLAlchemy repositories]
+  R --> P[(PostgreSQL on Neon)]
+  S --> M[In-memory store for tests and demos]
+  S --> E[Anomaly service]
+  E --> L[Rules, used in production]
+  E --> N[PyTorch autoencoder, local only]
 ```
 
-## Usuarios demo
+## Limits
 
-| Email | Contraseña | Rol |
-|---|---|---|
-| admin@aquaguardian.com | aquaguardian123 | admin |
-| finca@aquaguardian.com | finca12345 | user |
-| tecnico@aquaguardian.com | tecnico123 | user |
+- Production answers with rules. The trained weights are not deployed.
+- The autoencoder was trained on synthetic data with estimated ranges. It has not been validated with readings from real ponds.
 
-Tokens demo: `dev-token-dev-admin` · `dev-token-user-finca` · `dev-token-user-tecnico`
+## Run it locally
 
-## Correr backend local (reglas — sin dependencias ML)
+API with rules and no database (PowerShell):
 
 ```powershell
 cd apps/api
@@ -57,27 +49,7 @@ pip install -r requirements.txt
 .\scripts\run_dev_rules.ps1
 ```
 
-→ http://localhost:8000
-
-## Correr backend local con PyTorch
-
-Primero entrenar el modelo (solo una vez):
-
-```powershell
-python ml/generate_dataset.py
-python ml/train.py
-```
-
-Luego:
-
-```powershell
-cd apps/api
-.\scripts\run_dev_ml.ps1
-```
-
-→ http://localhost:8001 — `/ml/status` devuelve `engine: pytorch-autoencoder`
-
-## Correr frontend local
+It opens on http://localhost:8000. For the web app:
 
 ```powershell
 cd apps/frontend
@@ -85,41 +57,17 @@ npm install
 npm run dev
 ```
 
-→ http://localhost:5173
-
-## Tests
+It opens on http://localhost:5173. To run the tests:
 
 ```powershell
 cd apps/api
 .\scripts\run_tests.ps1
 ```
 
-## Variables de entorno clave
+To use the autoencoder, train it once with `python ml/generate_dataset.py` and `python ml/train.py`, then start the API with `.\scripts\run_dev_ml.ps1`.
 
-Ver `apps/api/.env.example`.
+Demo users, environment variables and the full setup are in the [Spanish README](README_ES.md) and in [`apps/api/.env.example`](apps/api/.env.example).
 
-| Variable | Descripción | Default |
-|---|---|---|
-| USE_DATABASE | true = PostgreSQL, false = memoria | false |
-| DATABASE_URL | URL Neon/PostgreSQL | — |
-| USE_ML_MODEL | true = PyTorch, false = reglas | false |
-| ML_ARTIFACTS_DIR | Ruta artifacts entrenados | app/ml/artifacts |
-| ENVIRONMENT | development / production | development |
+## Documentation (in Spanish)
 
-## Estado actual del MVP
-
-- PostgreSQL Neon conectado en producción (USE_DATABASE=true)
-- Fallback en memoria disponible (USE_DATABASE=false)
-- Motor PyTorch funcionando localmente (USE_ML_MODEL=true)
-- Motor de reglas activo en producción (USE_ML_MODEL=false)
-- 60 tests pasando
-- Migraciones Alembic aplicadas
-
-## Documentación técnica
-
-- [Arquitectura](docs/ARCHITECTURE.md)
-- [Guía de demo](docs/DEMO_GUIDE.md)
-- [Modelo IA](docs/MODEL.md)
-- [Deploy](docs/DEPLOY.md)
-- [Auditoría de persistencia](docs/PERSISTENCE_AUDIT.md)
-- [Roadmap](docs/ROADMAP.md)
+[Architecture](docs/ARCHITECTURE.md) · [Anomaly model](docs/MODEL.md) · [API](docs/API.md) · [Deployment](docs/DEPLOY.md) · [Observability](docs/OBSERVABILITY.md) · [Roadmap](docs/ROADMAP.md)
