@@ -114,7 +114,8 @@ jobs:
 
   e2e:
     name: End to end
-    runs-on: ubuntu-latest
+    # Playwright 1.60 cannot install its browser on Ubuntu 26.04, the current "latest".
+    runs-on: ubuntu-24.04
     needs: [backend, frontend]
     steps:
       - name: Checkout
