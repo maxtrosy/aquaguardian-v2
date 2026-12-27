@@ -1,8 +1,7 @@
-from datetime import datetime
-
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import relationship
 
+from app.core.clock import utc_now
 from app.db.base import Base
 
 
@@ -20,8 +19,8 @@ class PondAssignment(Base):
     pond_id = Column(String, ForeignKey("ponds.pond_id"), index=True, nullable=False)
     role = Column(String, default="technician", nullable=False)
     created_by = Column(String, ForeignKey("users.id"), nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, nullable=False)
 
     user = relationship(
         "User",

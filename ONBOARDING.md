@@ -20,7 +20,7 @@ aquaguardian-v2/
 │   │   │   ├── routes/       # routers: auth, admin, ponds, alerts, ...
 │   │   │   ├── schemas/      # modelos Pydantic
 │   │   │   ├── services/     # lógica de negocio, anomaly_service, demo_store
-│   │   │   ├── ml/           # artifacts del modelo
+│   │   │   ├── ml/           # pronóstico del estanque y sus pesos
 │   │   │   └── main.py       # app FastAPI + routers + handlers
 │   │   ├── alembic/          # migraciones
 │   │   ├── scripts/          # smoke tests, run_dev_*, migraciones
@@ -28,7 +28,7 @@ aquaguardian-v2/
 │   │   └── .env.example      # plantilla de variables
 │   └── frontend/             # React + Vite + TypeScript
 │       └── src/app/          # páginas (incl. admin/)
-├── ml/                       # generate_dataset.py, train.py (PyTorch)
+├── ml/                       # simulador, entrenamiento y evaluación
 ├── docs/                     # documentación técnica
 ├── infra/                    # infraestructura
 ├── scripts/                  # utilidades a nivel repo
@@ -75,8 +75,7 @@ Definidas en `apps/api/.env.example`. Las más relevantes:
 | `ENVIRONMENT` | `development` / `production` | development |
 | `USE_DATABASE` | `true` = PostgreSQL, `false` = memoria | false |
 | `DATABASE_URL` | URL Neon/PostgreSQL | — |
-| `USE_ML_MODEL` | `true` = PyTorch, `false` = reglas | false |
-| `ML_ARTIFACTS_DIR` | Ruta de artifacts entrenados | app/ml/artifacts |
+| `USE_ML_MODEL` | `true` = límites y pronóstico, `false` = solo límites | false |
 | `JWT_SECRET_KEY` | Secreto para firmar JWT (**requerido en prod**) | placeholder |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Expiración del token | 120 |
 | `ALLOW_DEMO_LOGIN` | Habilita login demo | true |
@@ -89,7 +88,7 @@ Definidas en `apps/api/.env.example`. Las más relevantes:
 
 ## 4. Flujo de desarrollo backend
 
-1. Activar venv y correr en modo reglas (`run_dev_rules.ps1`) o ML (`run_dev_ml.ps1`).
+1. Activar venv y correr solo con límites (`run_dev_rules.ps1`) o con pronóstico (`run_dev_ml.ps1`).
 2. Editar routers en `app/routes/`, lógica en `app/services/`, datos en `app/repositories/`.
 3. Si cambia el esquema: crear modelo en `app/models/` y una migración Alembic.
 4. Antes de commitear: `pytest -q` con `USE_DATABASE=false`.
@@ -171,12 +170,11 @@ alembic revision -m "descripcion" --autogenerate
 - Las consultas de estanques/mediciones/alertas se filtran por el usuario autenticado
   (ver `repositories/*_by_user`).
 
-## 11. IA / fallback de reglas
+## 11. Detección de anomalías
 
-- Motor híbrido en `app/services/anomaly_service.py`.
-- Si `USE_ML_MODEL=true` y hay artifacts, usa el **autoencoder PyTorch** (`engine: pytorch-autoencoder`).
-- Si no, cae al **motor de reglas** (`engine: rules`), que es el modo de producción.
-- `/ml/status` reporta el motor activo. Entrenar con `ml/generate_dataset.py` + `ml/train.py`.
+- `app/services/anomaly_service.py` compara la lectura con los límites del estanque. Es lo que usa producción.
+- Con `USE_ML_MODEL=true`, `forecast_service.py` la compara también con lo que el estanque debería marcar a esa hora.
+- `/ml/status` dice qué está activo. Cómo funciona, resultados y entrenamiento: [docs/MODEL.md](docs/MODEL.md).
 
 ---
 
@@ -206,7 +204,8 @@ alembic revision -m "descripcion" --autogenerate
 | `/debug/*` devuelve 404 | comportamiento esperado en prod | usar `ENVIRONMENT=development` en local |
 | CORS bloquea el frontend | origen no listado | añadir el dominio a `CORS_ORIGINS` |
 | Datos no persisten | `USE_DATABASE=false` (modo memoria) | setear `USE_DATABASE=true` + `DATABASE_URL` |
-| `/ml/status` dice `rules` en local | sin artifacts entrenados | correr `ml/train.py` y `USE_ML_MODEL=true` |
+| `/ml/status` dice `rules-fallback` en local | el pronóstico está apagado | `USE_ML_MODEL=true` o `run_dev_ml.ps1` |
+| Con el pronóstico encendido una lectura dice `rules-fallback` | el estanque lleva menos de 48 horas con lecturas | esperar: necesita conocerlo |
 | `alembic upgrade` falla | `DATABASE_URL` ausente | exportar `DATABASE_URL` antes de migrar |
 | Build frontend con warning de chunk >500kB | bundle único grande | informativo; opcional code-splitting |
 

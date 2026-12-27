@@ -1,77 +1,78 @@
 from typing import Optional
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.core import rate_limit
 from app.core.config import settings
-from app.core.security import create_access_token, verify_password
+from app.core.logging import mask_email
+from app.core.security import create_access_token
 from app.db.session import get_db
-from app.repositories.users_repository import get_user_by_email, get_user_by_id, public_user as db_public_user
+from app.repositories.users_repository import public_user as db_public_user
 from app.routes.deps import get_current_user_id
-from app.schemas.auth import ChangePasswordPayload, ForgotPasswordPayload, LoginPayload, TokenPasswordPayload
-from app.services import admin_service, data_service
-from app.services.demo_store import USERS, get_user_by_id as memory_get_user_by_id, public_user
+from app.schemas.auth import (
+    ChangePasswordPayload, ForgotPasswordPayload, LoginPayload, RegisterPayload, TokenPasswordPayload,
+)
+from app.services import admin_service, data_service, email_service
+from app.services.demo_store import public_user
 
 
 router = APIRouter(tags=["Auth"])
 logger = logging.getLogger("app.routes.auth")
 
 
-def _make_auth_response(user_id: str, email: str, role: str, name: str) -> dict:
-    token = create_access_token(
-        subject=user_id,
-        claims={"email": email, "role": role, "name": name},
-    )
+def _session_for(user: dict) -> dict:
+    claims = {"email": user["email"], "role": user["role"], "name": user["name"]}
     return {
-        "auth": {
-            "access_token": token,
-            "token_type": "bearer",
-            "expires_in": settings.access_token_expire_minutes * 60,
-        },
+        "access_token": create_access_token(subject=user["id"], claims=claims),
+        "token_type": "bearer",
+        "expires_in": settings.access_token_expire_minutes * 60,
     }
 
 
 @router.post("/auth/login", summary="Login")
 def login(payload: LoginPayload, request: Request, db: Optional[Session] = Depends(get_db)):
-    email = payload.email.strip().lower()
-    ip = request.client.host if request.client else "unknown"
-
-    if data_service.use_database(db):
-        user = get_user_by_email(db, email)
-        if user and verify_password(payload.password, user.password_hash):
-            if not getattr(user, "is_active", True):
-                logger.info("login blocked inactive email=%s ip=%s", email, ip)
-                raise HTTPException(status_code=403, detail="Account is inactive")
-            logger.info("login success email=%s user_id=%s ip=%s", email, user.id, ip)
-            from app.repositories.users_repository import record_login
-            record_login(db, user)
-            auth = _make_auth_response(user.id, user.email, user.role, user.name)
-            return {**auth, "user": db_public_user(user)}
-        logger.info("login failed email=%s ip=%s", email, ip)
+    """Too many failed attempts answer 429, even with the right password, until Retry-After passes."""
+    email, ip = payload.email, rate_limit.client_ip(request)
+    limits = ((rate_limit.login_by_client, f"{ip}|{email}"), (rate_limit.login_by_account, email))
+    for limiter, key in limits:
+        limiter.check(key)
+    try:
+        user = admin_service.authenticate(db, email, payload.password)
+    except PermissionError as exc:
+        logger.info("login blocked inactive email=%s ip=%s", mask_email(email), ip)
+        raise HTTPException(status_code=403, detail=str(exc))
+    if user is None:
+        for limiter, key in limits:
+            limiter.hit(key)
+        logger.info("login failed email=%s ip=%s", mask_email(email), ip)
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    for limiter, key in limits:
+        limiter.clear(key)
+    logger.info("login success user_id=%s ip=%s", user["id"], ip)
+    return {"auth": _session_for(user), "user": user}
 
-    # Memory mode
-    user = USERS.get(email)
-    if user and payload.password == user["password"]:
-        logger.info("login success email=%s user_id=%s ip=%s storage=in-memory", email, user["id"], ip)
-        auth = _make_auth_response(user["id"], user["email"], user["role"], user["name"])
-        return {**auth, "user": public_user(user)}
-    logger.info("login failed email=%s ip=%s storage=in-memory", email, ip)
-    raise HTTPException(status_code=401, detail="Invalid credentials")
+
+@router.post("/auth/register", status_code=201, summary="Create an account")
+def register(payload: RegisterPayload, request: Request, db: Optional[Session] = Depends(get_db)):
+    """The new account is always an owner: it only sees the ponds it creates or gets assigned."""
+    if not settings.allow_self_registration:
+        raise HTTPException(status_code=403, detail="Self registration is disabled")
+    rate_limit.registration_by_client.spend(rate_limit.client_ip(request))
+    try:
+        user = admin_service.register(db, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"auth": _session_for(user), "user": user}
 
 
 @router.get("/auth/me", summary="Get current user")
 def me(user_id: str = Depends(get_current_user_id), db: Optional[Session] = Depends(get_db)):
-    if data_service.use_database(db):
-        user = get_user_by_id(db, user_id)
-        if not user:
-            raise HTTPException(status_code=404, detail="User not found")
-        return db_public_user(user)
-    user = memory_get_user_by_id(user_id)
+    user = admin_service.get_user(db, user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
-    return public_user(user)
+    return db_public_user(user) if data_service.use_database(db) else public_user(user)
 
 
 @router.post("/auth/accept-invite", summary="Accept invitation")
@@ -82,11 +83,17 @@ def accept_invite(payload: TokenPasswordPayload, db: Optional[Session] = Depends
 
 
 @router.post("/auth/forgot-password", summary="Request password reset")
-def forgot_password(payload: ForgotPasswordPayload, db: Optional[Session] = Depends(get_db)):
-    try:
-        admin_service.forgot_password(db, payload.email)
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+def forgot_password(
+    payload: ForgotPasswordPayload,
+    request: Request,
+    background: BackgroundTasks,
+    db: Optional[Session] = Depends(get_db),
+):
+    """Always answers the same, so nobody can use it to find out which emails have an account."""
+    rate_limit.reset_by_client.spend(rate_limit.client_ip(request))
+    message = admin_service.forgot_password(db, payload.email)
+    if message:
+        background.add_task(email_service.deliver, email_service.send_password_reset_email, *message)
     return {"ok": True}
 
 
@@ -98,7 +105,17 @@ def reset_password(payload: TokenPasswordPayload, db: Optional[Session] = Depend
 
 
 @router.post("/auth/change-password", summary="Change password")
-def change_password(payload: ChangePasswordPayload, user_id: str = Depends(get_current_user_id), db: Optional[Session] = Depends(get_db)):
-    if not admin_service.change_password(db, user_id, payload.current_password, payload.new_password):
+def change_password(
+    payload: ChangePasswordPayload,
+    user_id: str = Depends(get_current_user_id),
+    db: Optional[Session] = Depends(get_db),
+):
+    """Closes every other session. The response brings a new one for the person who changed it."""
+    key = f"change|{user_id}"
+    rate_limit.login_by_client.check(key)
+    user = admin_service.change_password(db, user_id, payload.current_password, payload.new_password)
+    if not user:
+        rate_limit.login_by_client.hit(key)
         raise HTTPException(status_code=400, detail="Invalid current password")
-    return {"ok": True}
+    rate_limit.login_by_client.clear(key)
+    return {"ok": True, "auth": _session_for(user)}

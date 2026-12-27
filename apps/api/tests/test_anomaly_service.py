@@ -139,7 +139,33 @@ def test_engine_metadata_has_required_keys():
 
 
 def test_engine_is_rules_fallback_by_default():
-    """Without USE_ML_MODEL=true and artifacts, engine must be rules-fallback."""
-    status = get_engine_status()
-    # Could be rules-fallback or pytorch-autoencoder if artifacts exist
-    assert status["engine"] in ("rules-fallback", "pytorch-autoencoder")
+    """Without USE_ML_MODEL=true the limits are the only engine."""
+    assert get_engine_status()["engine"] == "rules-fallback"
+
+
+# ── La gravedad depende de que tan lejos esta la lectura ─────────────────────
+
+@pytest.mark.parametrize("change, severity", [
+    ({"oxygen": 3.8}, "low"),
+    ({"oxygen": 2.6}, "medium"),
+    ({"oxygen": 0.5}, "high"),
+    ({"ph": 6.4}, "low"),
+    ({"ph": 4.0}, "high"),
+    ({"temperature": 33.0}, "low"),
+    ({"temperature": 42.0}, "high"),
+    ({"turbidity": 55.0}, "low"),
+    ({"ammonia": 3.0}, "high"),
+])
+def test_single_parameter_severity_grows_with_the_distance(change, severity):
+    assert analyze_measurement({**_normal(), **change})["severity"] == severity
+
+
+def test_score_never_drops_when_the_reading_gets_worse():
+    scores = [analyze_measurement({**_normal(), "oxygen": tenth / 10})["score"] for tenth in range(60, -1, -1)]
+    assert scores == sorted(scores)
+    assert scores[-1] == 1.0
+
+
+def test_zero_limit_does_not_break_the_analysis():
+    result = analyze_measurement(_normal(), {"turbidity_max": 0, "ammonia_max": 0, "nitrite_max": 0, "oxygen_min": 0})
+    assert result["severity"] == "high"

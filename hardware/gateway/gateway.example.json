@@ -1,0 +1,8 @@
+{
+  "api_url": "https://la-direccion-de-tu-api",
+  "listen": "127.0.0.1:8090",
+  "queue": "cola.db",
+  "sensors": {
+    "70b3d57ed0000001": "la clave que muestra AquaGuardian al registrar el sensor"
+  }
+}

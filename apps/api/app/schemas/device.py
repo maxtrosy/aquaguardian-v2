@@ -1,17 +1,14 @@
-from typing import Optional
-
 from pydantic import BaseModel
 
+from app.schemas.common import NewId, OptionalText, Text
 
-class EdgeDevice(BaseModel):
-    id: str
-    device_id: str
-    pond_id: str
-    name: str
-    status: str
-    battery: int
-    battery_percent: int
-    is_online: bool
-    device_kind: str = "water-quality-sensor"
-    last_seen: str
-    last_seen_at: str
+
+class DeviceCreate(BaseModel):
+    device_id: NewId
+    pond_id: Text
+    name: OptionalText = None
+
+
+class DeviceUpdate(BaseModel):
+    pond_id: OptionalText = None
+    name: OptionalText = None

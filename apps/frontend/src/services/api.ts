@@ -1,5 +1,6 @@
 // src/services/api.ts
 import axios from "axios";
+import { describeApiError } from "../utils/apiErrors";
 import { clearAuth, getAuthToken } from "./authService";
 
 export const api = axios.create({
@@ -18,23 +19,15 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    const status = error?.response?.status;
-    if (status === 401) {
+    // Las pantallas muestran `detail` o `message`: desde aqui ambos llegan en espanol.
+    const text = describeApiError(error);
+    error.message = text;
+    if (error.response?.data && typeof error.response.data === "object") error.response.data.detail = text;
+
+    // En el inicio de sesion un 401 solo significa que la clave no coincide.
+    if (error.response?.status === 401 && error.config?.url !== "/auth/login") {
       clearAuth();
       window.dispatchEvent(new Event("aquaguardian:auth-expired"));
-    }
-    if (status === 403) {
-      // Dispatch event so components can show AccessDeniedMessage.
-      // Do NOT auto-logout — the user is authenticated but lacks permission.
-      window.dispatchEvent(
-        new CustomEvent("aquaguardian:access-denied", {
-          detail: {
-            message:
-              error?.response?.data?.detail ??
-              "No tienes permisos para realizar esta acción.",
-          },
-        })
-      );
     }
     return Promise.reject(error);
   }

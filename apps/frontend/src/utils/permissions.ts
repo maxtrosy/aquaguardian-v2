@@ -63,7 +63,7 @@ export function canDeletePond(user?: AuthUser | null): boolean {
 }
 
 export function canResolveAlert(user?: AuthUser | null): boolean {
-  return isAdmin(user) || isOwner(user);
+  return canWrite(user);
 }
 
 export function canEditSettings(user?: AuthUser | null): boolean {
@@ -72,4 +72,8 @@ export function canEditSettings(user?: AuthUser | null): boolean {
 
 export function canViewDevices(user?: AuthUser | null): boolean {
   return true; // all authenticated users can view devices
+}
+
+export function canManageDevices(user?: AuthUser | null): boolean {
+  return canWrite(user);
 }

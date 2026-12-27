@@ -1,8 +1,7 @@
-from datetime import datetime
-
 from sqlalchemy import Boolean, Column, DateTime, String
 from sqlalchemy.orm import relationship
 
+from app.core.clock import utc_now
 from app.db.base import Base
 
 
@@ -17,8 +16,10 @@ class User(Base):
     is_active = Column(Boolean, default=True, nullable=False)
     invite_status = Column(String, default="active", nullable=False)
     last_login_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    # Las sesiones anteriores a esta fecha dejan de servir.
+    password_changed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, nullable=False)
 
     ponds = relationship("Pond", back_populates="user")
     alerts = relationship("Alert", back_populates="user")

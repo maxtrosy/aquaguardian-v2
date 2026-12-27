@@ -3,9 +3,10 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
-from app.core.permissions import require_write_access
+from app.core.permissions import require_pond, require_write_access
 from app.db.session import get_db
-from app.routes.deps import get_current_user_id, get_current_user, CurrentUser
+from app.routes.deps import CurrentUser, get_current_user
+from app.schemas.alert import AlertResolve
 from app.services import data_service
 
 
@@ -22,14 +23,14 @@ def alerts(
     db: Optional[Session] = Depends(get_db),
 ):
     """
-    Return every alert the authenticated user can access (across all accessible
-    ponds) by default. Optional filters narrow the result; ``pond_id`` is validated
-    against the user's pond access (404 if not accessible).
+    Alerts of every pond the user owns or has assigned, newest first. ``pond_id``
+    must be one of them (404 otherwise).
     """
-    if pond_id and not data_service.pond_exists(current_user.id, pond_id, db=db, is_admin=current_user.is_admin()):
-        raise HTTPException(status_code=404, detail="Pond not found")
+    if pond_id:
+        require_pond(current_user, pond_id, db)
     return data_service.list_alerts(
-        current_user.id, limit=limit, db=db, pond_id=pond_id, severity=severity, resolved=resolved,
+        current_user.id, db=db, is_admin=current_user.is_admin(),
+        pond_id=pond_id, severity=severity, resolved=resolved, limit=limit,
     )
 
 
@@ -40,14 +41,28 @@ def alerts_by_pond(
     current_user: CurrentUser = Depends(get_current_user),
     db: Optional[Session] = Depends(get_db),
 ):
-    if not data_service.pond_exists(current_user.id, pond_id, db=db, is_admin=current_user.is_admin()):
-        raise HTTPException(status_code=404, detail="Pond not found")
-    return data_service.list_alerts_by_pond(current_user.id, pond_id, limit=limit, db=db, is_admin=current_user.is_admin())
+    require_pond(current_user, pond_id, db)
+    return data_service.list_alerts(
+        current_user.id, db=db, is_admin=current_user.is_admin(), pond_id=pond_id, limit=limit
+    )
 
 
 @router.patch("/alerts/{alert_id}/resolve", summary="Resolve alert")
-def alerts_resolve(alert_id: str, current_user: CurrentUser = Depends(require_write_access), db: Optional[Session] = Depends(get_db)):
-    alert = data_service.resolve_alert(current_user.id, alert_id, db=db)
+def alerts_resolve(
+    alert_id: str,
+    payload: Optional[AlertResolve] = None,
+    current_user: CurrentUser = Depends(require_write_access),
+    db: Optional[Session] = Depends(get_db),
+):
+    """
+    ``outcome`` says how it ended: ``attended`` or ``false_alarm``. It can be corrected
+    later. False alarms make the forecast more tolerant with that cause in that pond;
+    the configured limits do not change.
+    """
+    alert = data_service.resolve_alert(
+        current_user.id, alert_id, db=db, is_admin=current_user.is_admin(),
+        outcome=payload.outcome if payload else None,
+    )
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
     return alert

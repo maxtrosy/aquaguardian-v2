@@ -15,6 +15,7 @@ from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.routes.deps import CurrentUser, get_current_user, ROLE_ADMIN
+from app.services import data_service
 
 
 # ── Role guards (FastAPI dependencies) ───────────────────────────────────────
@@ -42,6 +43,18 @@ def require_write_access(current_user: CurrentUser = Depends(get_current_user)) 
 
 
 # ── Pond access check ─────────────────────────────────────────────────────────
+
+def require_pond(
+    user: CurrentUser, pond_id: str, db: Optional[Session], write: bool = False
+) -> data_service.PondAccess:
+    """404 si la persona no puede ver el estanque; 403 si solo lo puede ver y quiere cambiarlo."""
+    access = data_service.pond_access(user.id, pond_id, db=db, is_admin=user.is_admin())
+    if access is None:
+        raise HTTPException(status_code=404, detail="Pond not found")
+    if write and not access.can_write:
+        raise HTTPException(status_code=403, detail="You only have read access to this pond")
+    return access
+
 
 def can_access_pond(
     user: CurrentUser,

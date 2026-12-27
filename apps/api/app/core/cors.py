@@ -6,7 +6,7 @@ from app.core.config import settings
 
 def configure_cors(app: FastAPI) -> None:
     origins = [origin for origin in settings.cors_origins if origin]
-    if settings.environment == "production":
+    if settings.is_production:
         origins = [origin for origin in origins if origin != "*"]
 
     app.add_middleware(
@@ -15,4 +15,5 @@ def configure_cors(app: FastAPI) -> None:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Request-ID", "Retry-After"],
     )

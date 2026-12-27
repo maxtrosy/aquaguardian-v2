@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 type AdminShellProps = {
-  title: string;
+  /** Solo en subpaginas: la pagina principal ya tiene su titulo arriba. */
+  title?: string;
   description?: string;
   action?: ReactNode;
   children: ReactNode;
@@ -9,15 +10,16 @@ type AdminShellProps = {
 
 export function AdminShell({ title, description, action, children }: AdminShellProps) {
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wide text-[#3FA9F5]">Administracion</p>
-          <h3 className="text-xl font-semibold text-gray-900">{title}</h3>
-          {description && <p className="mt-1 text-sm text-gray-500">{description}</p>}
+    <section className="space-y-4">
+      {(title || description || action) && (
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            {title && <h3 className="text-xl text-ink">{title}</h3>}
+            {description && <p className="max-w-prose text-base text-soft">{description}</p>}
+          </div>
+          {action}
         </div>
-        {action && <div className="w-full sm:w-auto">{action}</div>}
-      </div>
+      )}
       {children}
     </section>
   );

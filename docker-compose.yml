@@ -1,4 +1,4 @@
-﻿services:
+services:
   api:
     build:
       context: ./apps/api
@@ -7,8 +7,13 @@
       - "8000:8000"
     env_file:
       - ./apps/api/.env.example
+    environment:
+      ENVIRONMENT: development
+      USE_DATABASE: "true"
+      DATABASE_URL: postgresql://aquaguardian:aquaguardian123@db:5432/aquaguardian
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   db:
     image: postgres:16
@@ -18,7 +23,13 @@
       POSTGRES_USER: aquaguardian
       POSTGRES_PASSWORD: aquaguardian123
     ports:
-      - "5432:5432"
+      # Solo desde esta maquina: la clave es de desarrollo y esta en el repositorio.
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aquaguardian -d aquaguardian"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     volumes:
       - aquaguardian_pg:/var/lib/postgresql/data
 

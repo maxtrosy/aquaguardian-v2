@@ -1,8 +1,7 @@
-from datetime import datetime
-
-from sqlalchemy import Column, DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, false, true
 from sqlalchemy.orm import relationship
 
+from app.core.clock import utc_now
 from app.db.base import Base
 
 
@@ -20,7 +19,10 @@ class PondSettings(Base):
     turbidity_max = Column(Float, default=50.0, nullable=False)
     ammonia_max = Column(Float, default=0.5, nullable=False)
     nitrite_max = Column(Float, default=0.5, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    inference_frequency = Column(Integer, default=15, server_default="15", nullable=False)
+    auto_alerts = Column(Boolean, default=True, server_default=true(), nullable=False)
+    email_notifications = Column(Boolean, default=False, server_default=false(), nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, nullable=False)
 
     user = relationship("User", back_populates="settings")

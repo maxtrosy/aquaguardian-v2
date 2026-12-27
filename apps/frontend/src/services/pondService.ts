@@ -18,18 +18,24 @@ export type PondInfo = {
   operational_status?: "active" | "inactive";
 };
 
-export type Measurement = {
+/** Los parametros de una lectura. `null` es "no se midio", que no es cero. */
+export type Parameters = {
+  temperature: number | null;
+  ph: number | null;
+  oxygen: number | null;
+  turbidity: number | null;
+  nitrite: number | null;
+  ammonia: number | null;
+};
+
+export type Measurement = Parameters & {
   id: string;
   pond_id: string;
+  /** Sensor que la envio; null si la escribio una persona. */
+  device_id: string | null;
   timestamp: string;
   created_at: string;
-  temperature: number;
-  ph: number;
-  oxygen: number;
-  dissolved_oxygen: number;
-  turbidity: number;
-  nitrite: number;
-  ammonia: number;
+  dissolved_oxygen: number | null;
   score: number;
   anomaly_score: number;
   threshold: number;
@@ -64,6 +70,15 @@ export type StatusResponse = Measurement &
 
 export type HistoryRow = Measurement;
 
+export type SeriesRow = Parameters & { timestamp: string };
+
+/** Lecturas de un periodo. `rows` trae menos que `total` cuando no caben en una grafica. */
+export type Series = { total: number; rows: SeriesRow[] };
+
+export type AlertCause = { text: string; advice: string; source: "limits" | "forecast" | "probe" };
+
+export type AlertOutcome = "attended" | "false_alarm";
+
 export type AlertRow = {
   id: string;
   pond_id: string;
@@ -75,8 +90,16 @@ export type AlertRow = {
   created_at: string;
   timestamp: string;
   recommendations: string[];
-  anomaly_score?: number;
-  score?: number;
+  anomaly_score?: number | null;
+  score?: number | null;
+  /** Lecturas que cayeron en esta alerta mientras estuvo abierta. */
+  occurrences: number;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  /** Como termino, segun quien la cerro. */
+  outcome: AlertOutcome | null;
+  /** Todo lo detectado mientras sigue abierta; el titulo solo dice lo mas grave. */
+  causes: AlertCause[];
 };
 
 export type Device = {
@@ -85,9 +108,15 @@ export type Device = {
   pond_id: string;
   name: string;
   status: DeviceStatus;
-  last_seen: string;
-  battery: number;
+  last_seen: string | null;
+  battery: number | null;
   battery_percent?: number | null;
+  voltage: number | null;
+  signal_dbm: number | null;
+  has_key: boolean;
+  /** Los ultimos cuatro caracteres de la clave, para reconocerla. */
+  key_hint: string | null;
+  key_created_at: string | null;
   is_online: boolean;
   device_kind: string;
   hardware?: string | null;
@@ -231,6 +260,13 @@ export async function getPondHistory(pondId: string, limit = 100): Promise<Histo
   return Array.isArray(data) ? data : [];
 }
 
+export async function getPondSeries(pondId: string, hours: number, maxPoints = 1000): Promise<Series> {
+  const { data } = await api.get<Series>(`/ponds/${encodeURIComponent(pondId)}/series`, {
+    params: { hours, max_points: maxPoints },
+  });
+  return data;
+}
+
 export async function createMeasurement(payload: MeasurementCreateInput): Promise<MeasurementCreateResponse> {
   const { data } = await api.post<MeasurementCreateResponse>("/measurements", payload);
   return data;
@@ -271,8 +307,9 @@ export async function getAlertsByPond(pondId: string, limit = 50): Promise<Alert
   return Array.isArray(data) ? data : [];
 }
 
-export async function resolveAlert(alertId: string): Promise<AlertRow> {
-  const { data } = await api.patch<AlertRow>(`/alerts/${encodeURIComponent(alertId)}/resolve`);
+/** Cierra la alerta, o corrige como termino si ya estaba cerrada. */
+export async function resolveAlert(alertId: string, outcome: AlertOutcome): Promise<AlertRow> {
+  const { data } = await api.patch<AlertRow>(`/alerts/${encodeURIComponent(alertId)}/resolve`, { outcome });
   return data;
 }
 
@@ -283,6 +320,33 @@ export async function getDevices(): Promise<Device[]> {
 
 export async function getEdgeDevice(deviceId: string): Promise<EdgeDeviceDetail> {
   const { data } = await api.get<EdgeDeviceDetail>(`/edge/devices/${encodeURIComponent(deviceId)}`);
+  return data;
+}
+
+/** La clave completa solo viene al crearla: despues no hay forma de volver a leerla. */
+export type DeviceWithKey = { device: Device; key: string };
+
+export async function createDevice(payload: { device_id: string; pond_id: string; name?: string }): Promise<DeviceWithKey> {
+  const { data } = await api.post<DeviceWithKey>("/edge/devices", payload);
+  return data;
+}
+
+export async function updateDevice(deviceId: string, payload: { name?: string; pond_id?: string }): Promise<Device> {
+  const { data } = await api.patch<Device>(`/edge/devices/${encodeURIComponent(deviceId)}`, payload);
+  return data;
+}
+
+export async function deleteDevice(deviceId: string): Promise<void> {
+  await api.delete(`/edge/devices/${encodeURIComponent(deviceId)}`);
+}
+
+export async function createDeviceKey(deviceId: string): Promise<DeviceWithKey> {
+  const { data } = await api.post<DeviceWithKey>(`/edge/devices/${encodeURIComponent(deviceId)}/key`);
+  return data;
+}
+
+export async function revokeDeviceKey(deviceId: string): Promise<Device> {
+  const { data } = await api.delete<Device>(`/edge/devices/${encodeURIComponent(deviceId)}/key`);
   return data;
 }
 
@@ -331,6 +395,11 @@ export async function getEffectivePondSettings(pondId: string): Promise<Effectiv
 
 export async function updatePondOverride(pondId: string, payload: SettingsPayload): Promise<EffectiveSettingsResponse> {
   const { data } = await api.put<EffectiveSettingsResponse>(`/settings/ponds/${encodeURIComponent(pondId)}`, payload);
+  return data;
+}
+
+export async function deletePondOverride(pondId: string): Promise<EffectiveSettingsResponse> {
+  const { data } = await api.delete<EffectiveSettingsResponse>(`/settings/ponds/${encodeURIComponent(pondId)}`);
   return data;
 }
 

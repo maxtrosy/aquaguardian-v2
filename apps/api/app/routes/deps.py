@@ -1,18 +1,24 @@
 """
 FastAPI dependencies for authentication.
 
-Production never falls back to the demo admin user. The dev-admin fallback is
-kept only for local/demo developer ergonomics outside production.
+A valid token says who the person is; the stored account decides whether they
+can still get in and with which role. Without a token, only a local in-memory
+API lets you in (as the demo admin), so the demo works without setup.
 """
 
 import logging
 from dataclasses import dataclass
+from typing import Any, Dict, Optional
 
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
+from fastapi.security import HTTPBearer
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import decode_access_token
-from app.services.demo_store import DEFAULT_USER_ID, TOKEN_TO_USER_ID, USERS
+from app.core.security import decode_access_token, issued_before
+from app.db.session import get_db
+from app.repositories.users_repository import get_user_by_id
+from app.services.demo_store import DEFAULT_USER_ID, TOKEN_TO_USER_ID, get_user_by_id as get_memory_user
 
 
 logger = logging.getLogger("app.routes.deps")
@@ -45,69 +51,63 @@ class CurrentUser:
             raise HTTPException(status_code=403, detail="Account is inactive")
 
 
-_DEMO_USER_BY_ID = {user["id"]: user for user in USERS.values()}
+def _unauthorized(detail: str) -> HTTPException:
+    return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
 
 
-def _is_production() -> bool:
-    return settings.environment == "production"
+def _demo_user(user_id: str) -> CurrentUser:
+    user = get_memory_user(user_id)
+    return CurrentUser(id=user_id, role=user["role"], name=user["name"], email=user["email"])
 
 
-def _demo_user_to_current(user_id: str) -> CurrentUser:
-    user = _DEMO_USER_BY_ID.get(user_id)
-    if user:
-        return CurrentUser(
-            id=user["id"],
-            role=user.get("role", ROLE_VIEWER),
-            name=user.get("name", ""),
-            email=user.get("email", ""),
-            is_active=True,
-        )
-    return CurrentUser(id=user_id, role=ROLE_VIEWER)
+def _from_database(db: Session, payload: Dict[str, Any]) -> CurrentUser:
+    user = get_user_by_id(db, payload["sub"])
+    if user is None or not user.is_active:
+        raise _unauthorized("Account is inactive")
+    if issued_before(payload, user.password_changed_at):
+        raise _unauthorized("Session expired")
+    return CurrentUser(id=user.id, role=user.role, name=user.name, email=user.email)
 
 
-def _development_fallback() -> CurrentUser:
-    return _demo_user_to_current(DEFAULT_USER_ID)
+def _from_memory(payload: Dict[str, Any]) -> CurrentUser:
+    user = get_memory_user(payload["sub"]) or {}
+    if not user.get("is_active", True):
+        raise _unauthorized("Account is inactive")
+    if issued_before(payload, user.get("password_changed_at")):
+        raise _unauthorized("Session expired")
+    return CurrentUser(
+        id=payload["sub"],
+        role=payload.get("role", ROLE_VIEWER),
+        name=payload.get("name", ""),
+        email=payload.get("email", ""),
+    )
 
 
-def get_current_user(authorization: str = Header(default="")) -> CurrentUser:
-    if not authorization:
-        if _is_production():
-            raise HTTPException(status_code=401, detail="Missing authorization token")
-        return _development_fallback()
+# Le dice a /docs que estas rutas llevan token, para que muestre el boton Authorize.
+_documented_bearer = HTTPBearer(auto_error=False, description="El access_token que devuelve /auth/login.")
 
-    token = authorization
-    if token.lower().startswith("bearer "):
+
+def get_current_user(
+    authorization: str = Header(default="", include_in_schema=False),
+    db: Optional[Session] = Depends(get_db),
+    _documented: Any = Depends(_documented_bearer),
+) -> CurrentUser:
+    token = authorization.strip()
+    if token[:7].lower() == "bearer ":
         token = token[7:].strip()
 
-    if not token:
-        if _is_production():
-            raise HTTPException(status_code=401, detail="Missing authorization token")
-        return _development_fallback()
+    payload = decode_access_token(token) if token else None
+    if payload and payload.get("sub"):
+        if settings.database_enabled and db is not None:
+            return _from_database(db, payload)
+        return _from_memory(payload)
 
-    payload = decode_access_token(token)
-    if payload:
-        user_id = payload.get("sub", "")
-        if user_id:
-            return CurrentUser(
-                id=user_id,
-                role=payload.get("role", ROLE_VIEWER),
-                name=payload.get("name", ""),
-                email=payload.get("email", ""),
-                is_active=True,
-            )
+    if settings.is_local and not settings.database_enabled:
+        legacy_id = TOKEN_TO_USER_ID.get(token) if settings.allow_demo_login else None
+        return _demo_user(legacy_id or DEFAULT_USER_ID)
 
-    if settings.allow_demo_login and not _is_production():
-        legacy_id = TOKEN_TO_USER_ID.get(token)
-        if legacy_id:
-            logger.debug("Legacy demo token used for user %s", legacy_id)
-            return _demo_user_to_current(legacy_id)
-
-    if _is_production():
-        raise HTTPException(status_code=401, detail="Invalid authorization token")
-
-    logger.debug("Unrecognised token, falling back to default user")
-    return _development_fallback()
+    raise _unauthorized("Invalid authorization token" if token else "Missing authorization token")
 
 
-def get_current_user_id(authorization: str = Header(default="")) -> str:
-    return get_current_user(authorization).id
+def get_current_user_id(current_user: CurrentUser = Depends(get_current_user)) -> str:
+    return current_user.id

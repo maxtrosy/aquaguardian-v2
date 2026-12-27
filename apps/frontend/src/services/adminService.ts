@@ -39,7 +39,6 @@ export type AdminUserUpdatePayload = Partial<{
   email: string;
   name: string;
   role: UserRole;
-  invite_status: InviteStatus;
 }>;
 
 export type PondAssignment = {
@@ -67,34 +66,6 @@ export type TokenActionResponse = {
   token?: string | null;
 };
 
-function normalizeUser(user: AdminUser): AdminUser {
-  const rawAssignments = Array.isArray(user.pond_assignments) ? user.pond_assignments : [];
-  const rawEffectivePonds = Array.isArray(user.effective_ponds) ? user.effective_ponds : [];
-  return {
-    ...user,
-    pond_assignments: rawAssignments
-      .map((item: any) => {
-        if (typeof item === "string") return { pond_id: item, pond_name: null };
-        if (item?.pond_id) return { pond_id: String(item.pond_id), pond_name: item.pond_name ?? null };
-        return null;
-      })
-      .filter((item): item is AdminPondAssignment => Boolean(item?.pond_id)),
-    effective_ponds: rawEffectivePonds
-      .map((item: any) => {
-        if (typeof item === "string") return { pond_id: item, pond_name: null, access_source: "unknown" };
-        if (item?.pond_id) {
-          return {
-            pond_id: String(item.pond_id),
-            pond_name: item.pond_name ?? null,
-            access_source: item.access_source ?? "unknown",
-          };
-        }
-        return null;
-      })
-      .filter((item): item is AdminEffectivePond => Boolean(item?.pond_id)),
-  };
-}
-
 export function assignmentPondIds(user: Pick<AdminUser, "pond_assignments">): string[] {
   return user.pond_assignments.map((assignment) => assignment.pond_id);
 }
@@ -105,22 +76,22 @@ export function assignmentLabel(assignment: AdminPondAssignment): string {
 
 export async function listUsers(): Promise<AdminUser[]> {
   const { data } = await api.get<AdminUser[]>("/admin/users");
-  return Array.isArray(data) ? data.map(normalizeUser) : [];
+  return data;
 }
 
 export async function getUser(userId: string): Promise<AdminUser> {
   const { data } = await api.get<AdminUser>(`/admin/users/${encodeURIComponent(userId)}`);
-  return normalizeUser(data);
+  return data;
 }
 
 export async function createUser(payload: AdminUserCreatePayload): Promise<AdminUser> {
   const { data } = await api.post<AdminUser>("/admin/users", payload);
-  return normalizeUser(data);
+  return data;
 }
 
 export async function updateUser(userId: string, payload: AdminUserUpdatePayload): Promise<AdminUser> {
   const { data } = await api.patch<AdminUser>(`/admin/users/${encodeURIComponent(userId)}`, payload);
-  return normalizeUser(data);
+  return data;
 }
 
 export async function deleteUser(userId: string): Promise<{ ok: boolean }> {
@@ -130,12 +101,12 @@ export async function deleteUser(userId: string): Promise<{ ok: boolean }> {
 
 export async function activateUser(userId: string): Promise<AdminUser> {
   const { data } = await api.post<AdminUser>(`/admin/users/${encodeURIComponent(userId)}/activate`);
-  return normalizeUser(data);
+  return data;
 }
 
 export async function deactivateUser(userId: string): Promise<AdminUser> {
   const { data } = await api.post<AdminUser>(`/admin/users/${encodeURIComponent(userId)}/deactivate`);
-  return normalizeUser(data);
+  return data;
 }
 
 export async function resendInvite(userId: string): Promise<TokenActionResponse> {

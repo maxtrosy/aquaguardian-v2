@@ -20,6 +20,8 @@ DATABASE_URL=postgresql://user:password@host.neon.tech/aquaguardian?sslmode=requ
 
 Do not commit real database credentials.
 
+The API uses the psycopg2 driver and accepts the connection string as Neon gives it, with `postgres://` or `postgresql://`.
+
 ## Neon Setup
 
 1. Create a Neon project.
@@ -41,15 +43,7 @@ From `apps/api`:
 alembic upgrade head
 ```
 
-The initial migration creates:
-
-- users
-- ponds
-- measurements
-- alerts
-- recommendations
-- devices
-- pond_settings
+The tables and the list of migrations are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Seed
 
@@ -71,8 +65,8 @@ Seeded ponds:
 
 ```text
 dev-admin: pond-001, pond-002, pond-003
-user-finca: finca-pond-001, finca-pond-002
-user-tecnico: tech-pond-001
+user-finca: pond-004, pond-005
+user-tecnico: pond-006
 ```
 
-Passwords use the MVP demo hash format `plain:<password>`. JWT and production password hashing are intentionally left for a later phase.
+Passwords are stored hashed. Anyone who reads this file knows the demo ones, so change them or deactivate those accounts before real data goes in.

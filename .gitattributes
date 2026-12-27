@@ -1,0 +1,2 @@
+# Render runs this file with sh on Linux: Windows line endings stop the server from starting.
+*.sh text eol=lf

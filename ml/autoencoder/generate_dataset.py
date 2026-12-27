@@ -19,7 +19,7 @@ Anomaly patterns:
   - Extreme temperature
   - Combined critical
 
-Output: ml/data/synthetic_water_quality.csv
+Output: ml/autoencoder/data/synthetic_water_quality.csv
 """
 
 import os

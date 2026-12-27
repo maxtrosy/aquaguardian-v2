@@ -12,7 +12,7 @@ def configure_logging() -> None:
         datefmt="%Y-%m-%dT%H:%M:%S",
     )
     # Quiet noisy third-party loggers in production
-    if settings.environment == "production":
+    if settings.is_production:
         std_logging.getLogger("sqlalchemy.engine").setLevel(std_logging.WARNING)
         std_logging.getLogger("uvicorn.access").setLevel(std_logging.WARNING)
 
@@ -23,6 +23,14 @@ def mask_token(token: str) -> str:
     if len(token) <= 8:
         return "***"
     return "{0}...{1}".format(token[:4], token[-4:])
+
+
+def mask_email(email: str) -> str:
+    """ana.perez@example.com -> a***z@example.com. Los registros no necesitan el correo completo."""
+    local, _, domain = email.partition("@")
+    if not domain:
+        return "***"
+    return "{0}***{1}@{2}".format(local[:1], local[-1:] if len(local) > 2 else "", domain)
 
 
 def mask_secret(value: str, visible: int = 4) -> str:

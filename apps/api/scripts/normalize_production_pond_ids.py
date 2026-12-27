@@ -230,6 +230,9 @@ def main(argv: List[str]) -> int:
         print("ERROR: DATABASE_URL is required.", file=sys.stderr)
         return 1
 
+    # Desde SQLAlchemy 2.1, "postgresql://" a secas busca psycopg 3, que aqui no se instala.
+    if database_url.startswith(("postgres://", "postgresql://")):
+        database_url = "postgresql+psycopg2://" + database_url.split("://", 1)[1]
     engine = create_engine(database_url, pool_pre_ping=True)
     if args.dry_run:
         with engine.connect() as conn:

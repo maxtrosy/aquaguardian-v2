@@ -22,7 +22,7 @@ Use this as Render's health check path.
   "environment": "production",
   "storage": "database",
   "database_enabled": true,
-  "timestamp": "2026-06-03T10:00:00",
+  "timestamp": "2026-06-03T10:00:00Z",
   "request_id": "abc-123"
 }
 ```
@@ -57,7 +57,7 @@ Probes dependencies. Returns 200 if ready, 503 if a critical check fails.
   "python_version": "3.11.x",
   "auth_mode": "jwt",
   "ml_engine": "rules-fallback",
-  "legacy_demo_login_enabled": true
+  "legacy_demo_login_enabled": false
 }
 ```
 
@@ -80,7 +80,7 @@ In-memory counters. Resets on every restart.
 ## X-Request-ID
 
 Every request gets a unique ID:
-- If the client sends `X-Request-ID: my-id`, the same ID is echoed back.
+- If the client sends `X-Request-ID: my-id`, the same ID is echoed back. Up to 64 letters, numbers, dots, colons, dashes or underscores; anything else is replaced.
 - Otherwise, a UUID4 is generated.
 - The ID appears in: response headers, `/health` body, `/ready` body, `/version` body, `/metrics/simple` body, and error responses.
 - Use it to correlate logs in Render's log viewer.
@@ -119,8 +119,15 @@ Example:
 | `LOG_LEVEL` | `INFO` | Python log level: DEBUG, INFO, WARNING, ERROR |
 | `REQUEST_LOGGING` | `true` | Enable/disable per-request logs |
 | `APP_VERSION` | `2.0.0` | Shown in `/version` and `/health` |
-| `GIT_SHA` | `local` | Git commit SHA (set in Render deploy) |
+| `GIT_SHA` | `RENDER_GIT_COMMIT`, or `local` | Git commit SHA. Render provides it |
 | `BUILD_TIME` | `local` | Deploy timestamp |
+
+---
+
+## Security Headers
+
+Every response, errors included, carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+`Referrer-Policy: no-referrer` and `Cache-Control: no-store`. In production it also carries `Strict-Transport-Security`.
 
 ---
 

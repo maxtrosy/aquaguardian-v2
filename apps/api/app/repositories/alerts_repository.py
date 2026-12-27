@@ -1,16 +1,18 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
+import uuid
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
+from app.core import clock
 from app.models.alert import Alert
 from app.models.recommendation import Recommendation
+from app.repositories.ponds_repository import accessible_pond_ids
+from app.services.anomaly_service import FALSE_ALARM, alert_text, describe_causes, join_flags, severity_rank, split_flags
 
 
 def alert_to_dict(row: Alert) -> Dict[str, Any]:
-    recommendations = [item.text for item in row.recommendations]
-    created_at = row.created_at.isoformat() if row.created_at else None
-    timestamp = row.timestamp.isoformat() if row.timestamp else created_at
+    created_at = clock.iso(row.created_at)
     return {
         "id": row.alert_id,
         "pond_id": row.pond_id,
@@ -19,58 +21,105 @@ def alert_to_dict(row: Alert) -> Dict[str, Any]:
         "severity": row.severity,
         "status": row.status,
         "resolved": row.resolved,
+        "resolved_at": clock.iso(row.resolved_at),
+        "resolved_by": row.resolved_by,
+        "outcome": row.outcome,
+        "occurrences": row.occurrences,
         "created_at": created_at,
-        "timestamp": timestamp,
-        "recommendations": recommendations,
+        "timestamp": clock.iso(row.timestamp) or created_at,
+        "recommendations": [item.text for item in row.recommendations],
+        "causes": describe_causes(row.flags),
+        "anomaly_score": row.anomaly_score,
+        "score": row.anomaly_score,
     }
 
 
-def list_alerts_by_user(db: Session, user_id: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
-    query = db.query(Alert).filter(Alert.user_id == user_id).order_by(Alert.timestamp.desc())
-    rows = query.limit(limit).all() if limit else query.all()
-    return [alert_to_dict(row) for row in rows]
+def _visible(db: Session, user_id: str, is_admin: bool):
+    return db.query(Alert).filter(Alert.pond_id.in_(accessible_pond_ids(user_id, is_admin)))
 
 
-def list_alerts_by_pond(db: Session, user_id: str, pond_id: str, limit: Optional[int] = None, is_admin: bool = False) -> List[Dict[str, Any]]:
-    if is_admin:
-        query = db.query(Alert).filter(Alert.pond_id == pond_id).order_by(Alert.timestamp.desc())
-    else:
-        query = db.query(Alert).filter(Alert.user_id == user_id, Alert.pond_id == pond_id).order_by(Alert.timestamp.desc())
-    rows = query.limit(limit).all() if limit else query.all()
-    return [alert_to_dict(row) for row in rows]
+def list_alerts(
+    db: Session,
+    user_id: str,
+    is_admin: bool = False,
+    pond_id: Optional[str] = None,
+    severity: Optional[str] = None,
+    resolved: Optional[bool] = None,
+    limit: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    query = _visible(db, user_id, is_admin).options(selectinload(Alert.recommendations))
+    if pond_id:
+        query = query.filter(Alert.pond_id == pond_id)
+    if severity:
+        query = query.filter(Alert.severity == severity)
+    if resolved is not None:
+        query = query.filter(Alert.resolved.is_(resolved))
+    query = query.order_by(Alert.timestamp.desc(), Alert.id.desc())
+    return [alert_to_dict(row) for row in (query.limit(limit) if limit else query)]
 
 
-def create_alert(db: Session, user_id: str, pond_id: str, analysis: Dict[str, Any]) -> Dict[str, Any]:
-    now = datetime.utcnow()
-    count = db.query(Alert).filter(Alert.user_id == user_id).count() + 1
-    alert_id = "{0}-alert-{1:03d}".format(user_id, count)
-    row = Alert(
-        alert_id=alert_id,
-        user_id=user_id,
-        pond_id=pond_id,
-        title="Anomalia detectada",
-        message=", ".join(analysis["messages"]),
-        severity=analysis["severity"],
-        status="active",
-        resolved=False,
-        created_at=now,
-        timestamp=now,
+def get_alert(db: Session, user_id: str, alert_id: str, is_admin: bool = False) -> Optional[Alert]:
+    return _visible(db, user_id, is_admin).filter(Alert.alert_id == alert_id).first()
+
+
+def list_reviews(db: Session, pond_id: str, since: datetime) -> List[Tuple[datetime, Tuple[str, ...], bool]]:
+    """(cuando se cerro, codigos, si fue falsa) de las alertas del estanque que alguien cerro."""
+    rows = db.query(Alert.resolved_at, Alert.flags, Alert.outcome).filter(
+        Alert.pond_id == pond_id, Alert.resolved.is_(True), Alert.resolved_at >= since
     )
-    db.add(row)
+    return [(when, split_flags(flags), outcome == FALSE_ALARM) for when, flags, outcome in rows]
+
+
+def raise_alert(
+    db: Session, owner_id: str, pond_id: str, analysis: Dict[str, Any], moment: datetime, is_recent: bool
+) -> Tuple[Alert, bool]:
+    """Abre una alerta, o actualiza la que el estanque ya tenga pendiente.
+
+    Un sensor que reporta cada pocos minutos crearia decenas de alertas por el
+    mismo problema. Devuelve tambien si hay que avisar: la lectura es de ahora y es
+    peor que lo que ya se aviso.
+    """
+    row = (
+        db.query(Alert)
+        .filter(Alert.pond_id == pond_id, Alert.resolved.is_(False))
+        .order_by(Alert.timestamp.desc(), Alert.id.desc())
+        .first()
+    )
+    current = severity_rank(analysis["severity"])
+    if row is None:
+        row = Alert(
+            alert_id="{0}-alert-{1}".format(pond_id, uuid.uuid4().hex[:12]),
+            user_id=owner_id, pond_id=pond_id, status="active", resolved=False,
+            occurrences=0, created_at=moment, timestamp=moment,
+        )
+        db.add(row)
+    # Una lectura atrasada puede ser anterior a todo lo que ya tenia la alerta.
+    row.created_at, row.timestamp = min(row.created_at, moment), max(row.timestamp, moment)
+    row.occurrences += 1
+    row.flags = join_flags(row.flags, analysis["flags"])
+    if current >= severity_rank(row.severity):
+        row.title, row.message = alert_text(analysis)
+        row.severity = analysis["severity"]
+        row.anomaly_score = analysis["anomaly_score"]
+        texts = analysis["recommendations"]
+        if [item.text for item in row.recommendations] != texts:
+            row.recommendations = [
+                Recommendation(text=text, priority=analysis["severity"], created_at=moment) for text in texts
+            ]
+    notify = is_recent and current > severity_rank(row.notified_severity)
+    if notify:
+        row.notified_severity = analysis["severity"]
     db.flush()
-    for text in analysis.get("recommendations", []):
-        db.add(Recommendation(alert_id=alert_id, text=text, priority=analysis["severity"], created_at=now))
-    db.commit()
-    db.refresh(row)
-    return alert_to_dict(row)
+    return row, notify
 
 
-def resolve_alert(db: Session, user_id: str, alert_id: str) -> Optional[Dict[str, Any]]:
-    row = db.query(Alert).filter(Alert.user_id == user_id, Alert.alert_id == alert_id).first()
-    if not row:
-        return None
-    row.resolved = True
-    row.status = "resolved"
-    db.commit()
-    db.refresh(row)
-    return alert_to_dict(row)
+def resolve(db: Session, row: Alert, user_id: str, outcome: Optional[str] = None) -> Alert:
+    if outcome:
+        row.outcome = outcome
+    if not row.resolved:
+        row.resolved = True
+        row.status = "resolved"
+        row.resolved_at = clock.utc_now()
+        row.resolved_by = user_id
+    db.flush()
+    return row

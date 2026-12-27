@@ -1,92 +1,185 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
-import { TriangleAlert, CheckCircle, Clock, X } from "lucide-react";
+import { Check } from "lucide-react";
 
-import { getAlerts, getPonds, resolveAlert, type AlertRow, type PondInfo } from "../../services/pondService";
+import { getAlerts, getPonds, resolveAlert, type AlertCause, type AlertOutcome, type AlertRow, type PondInfo } from "../../services/pondService";
 import { getAuthUser } from "../../services/authService";
 import { canResolveAlert } from "../../utils/permissions";
-import { dateToMillis, formatDateTime } from "../../utils/date";
+import { dateToMillis, formatDateTime, formatRelativeTime } from "../../utils/date";
+import { ALERT_LEVELS, alertLevelOf, type AlertLevel } from "../../utils/states";
+import { refreshWhileVisible } from "../../utils/polling";
+import { Button, cx, Empty, Facts, Notice, Panel, Segmented, selectClass, Skeleton, Tag } from "./kit";
 
 interface Alert {
-  id: string;        // local compound ID used as React key
-  realId: string;    // real backend alert_id used for API calls
-  pondId: string;
+  id: string; // clave local de React
+  realId: string; // alert_id del backend, el que se usa en la API
   pondName: string;
-  type: string;
-  severity: "critical" | "warning" | "info";
+  title: string;
+  level: AlertLevel;
   timestamp: string;
-  status: "pending" | "resolved";
+  resolved: boolean;
   description: string;
-  recommendation: string;
+  recommendations: string[];
+  score: number | null;
+  startedAt: string;
+  resolvedAt: string | null;
+  occurrences: number;
+  outcome: AlertOutcome | null;
+  causes: AlertCause[];
 }
 
 type Filter = "all" | "pending" | "resolved";
 
-function mapSeverity(severityRaw: string): Alert["severity"] {
-  const s = (severityRaw || "").toLowerCase();
-  if (s.includes("critical") || s.includes("crit") || s.includes("high") || s.includes("severe")) return "critical";
-  if (s.includes("info") || s.includes("low") || s.includes("ok") || s.includes("normal")) return "info";
-  return "warning";
+const FALLBACK_TITLE: Record<AlertLevel, string> = {
+  critical: "Condición crítica",
+  warning: "Lectura fuera de rango",
+  info: "Evento registrado",
+};
+
+const FALLBACK_ACTION: Record<AlertLevel, string> = {
+  critical: "Verificar aireación y recirculación, revisar los sensores y confirmar los valores con una medición manual.",
+  warning: "Revisar la tendencia, verificar los equipos y validar la lectura del sensor.",
+  info: "Registrar el evento y continuar el monitoreo.",
+};
+
+function toAlert(row: AlertRow, index: number, pondNames: Map<string, string>): Alert {
+  const level = alertLevelOf(row.severity);
+  const score = row.anomaly_score == null ? null : Number(row.anomaly_score);
+  return {
+    id: row.id ?? `${row.pond_id}-${row.timestamp}-${index}`,
+    realId: row.id,
+    pondName: pondNames.get(row.pond_id) || row.pond_id,
+    title: row.title?.trim() || FALLBACK_TITLE[level],
+    level,
+    timestamp: row.timestamp,
+    resolved: Boolean(row.resolved),
+    description: row.message?.trim() || "Se detectó una condición anómala.",
+    recommendations: row.recommendations?.length ? row.recommendations : [FALLBACK_ACTION[level]],
+    score: score != null && Number.isFinite(score) ? score : null,
+    startedAt: row.created_at,
+    resolvedAt: row.resolved_at,
+    occurrences: row.occurrences,
+    outcome: row.outcome,
+    causes: row.causes ?? [],
+  };
 }
 
-function buildType(severityRaw: string) {
-  return `Evento (${severityRaw || "warning"})`;
+function stateLabel(alert: Alert) {
+  if (!alert.resolved) return "Pendiente";
+  return alert.outcome === "false_alarm" ? "Falsa alarma" : "Resuelta";
 }
 
-function buildDescription(row: AlertRow) {
-  const score =
-    row.anomaly_score === undefined || row.anomaly_score === null ? null : Number(row.anomaly_score);
+function AlertDetail({
+  alert,
+  canResolve,
+  resolving,
+  onResolve,
+}: {
+  alert: Alert;
+  canResolve: boolean;
+  resolving: boolean;
+  onResolve: (alert: Alert, outcome: AlertOutcome) => void;
+}) {
+  // El titulo ya dice lo mas grave: aqui solo va lo que quedaria escondido.
+  const others = alert.causes.filter((cause) => !alert.title.toLowerCase().includes(cause.text.toLowerCase()));
+  const byForecast = alert.causes.some((cause) => cause.source === "forecast");
 
-  return score != null
-    ? `Se detectó una condición anómala. Puntaje de anomalía: ${score.toFixed(3)}.`
-    : `Se detectó una condición anómala.`;
+  return (
+    <div className="space-y-4">
+      <p className="max-w-prose text-base">{alert.description}</p>
+      <div>
+        <h4 className="text-base">Qué hacer</h4>
+        <ul className="mt-1 list-disc space-y-1 pl-5">
+          {alert.recommendations.map((text) => (
+            <li key={text}>{text}</li>
+          ))}
+        </ul>
+      </div>
+      {others.length > 0 && (
+        <div>
+          <h4 className="text-base">{/^\d/.test(alert.title) ? "Qué se detectó" : "También se detectó"}</h4>
+          <ul className="mt-1 list-disc space-y-1 pl-5">
+            {others.map((cause) => (
+              <li key={cause.text}>
+                {cause.text}.{!alert.recommendations.includes(cause.advice) && ` ${cause.advice}`}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <Facts
+        items={[
+          { label: "Estanque", value: alert.pondName },
+          { label: "Severidad", value: ALERT_LEVELS[alert.level].label },
+          { label: "Empezó", value: formatDateTime(alert.startedAt) },
+          ...(alert.occurrences > 1
+            ? [
+                { label: "Última lectura afectada", value: formatDateTime(alert.timestamp) },
+                { label: "Lecturas afectadas", value: String(alert.occurrences) },
+              ]
+            : []),
+          { label: "Estado", value: stateLabel(alert) },
+          ...(alert.resolvedAt ? [{ label: "Se resolvió", value: formatDateTime(alert.resolvedAt) }] : []),
+          ...(alert.score != null ? [{ label: "Puntaje de anomalía", value: alert.score.toFixed(2) }] : []),
+        ]}
+      />
+      {!alert.resolved && canResolve && (
+        <div className="space-y-2">
+          <Button
+            variant="primary"
+            icon={Check}
+            busy={resolving}
+            onClick={() => onResolve(alert, "attended")}
+            className="w-full"
+          >
+            {resolving ? "Guardando" : "Marcar como resuelta"}
+          </Button>
+          <Button disabled={resolving} onClick={() => onResolve(alert, "false_alarm")} className="w-full">
+            Fue una falsa alarma
+          </Button>
+          <p className="text-sm text-soft">
+            {byForecast
+              ? "Si la marcas como falsa, el pronóstico avisará menos por esta causa en este estanque."
+              : "Si se repite sin que haya un problema, ajusta el rango del estanque en Configuración."}
+          </p>
+        </div>
+      )}
+      {alert.resolved && canResolve && (
+        <Button
+          variant="quiet"
+          busy={resolving}
+          onClick={() => onResolve(alert, alert.outcome === "false_alarm" ? "attended" : "false_alarm")}
+          className="-ml-4"
+        >
+          {alert.outcome === "false_alarm" ? "Sí era un problema" : "Fue una falsa alarma"}
+        </Button>
+      )}
+    </div>
+  );
 }
 
-function buildRecommendation(severity: Alert["severity"]) {
-  if (severity === "critical")
-    return "Acción inmediata: verificar aireación/recirculación, revisar sensores y confirmar valores con medición manual si es posible.";
-  if (severity === "warning")
-    return "Monitorear de cerca: revisar tendencia, verificar equipos y validar lectura del sensor.";
-  return "Solo informativo: registrar el evento y continuar monitoreo.";
-}
-
-function makeId(row: AlertRow, idx: number) {
-  return `${row.pond_id}-${row.timestamp}-${row.severity}-${row.anomaly_score ?? "na"}-${idx}`;
-}
-
-// El prop `pondId` (pond global del Header) se mantiene por compatibilidad pero
-// NO se usa como filtro por defecto: la pantalla de Alertas muestra TODAS las
-// alertas accesibles. El filtro por estanque es local y arranca en "Todos".
+// El prop `pondId` (estanque global del encabezado) se mantiene por compatibilidad pero
+// NO se usa como filtro por defecto: esta pantalla muestra TODAS las alertas accesibles.
+// El filtro por estanque es local y arranca en "Todos".
 export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
   const [filter, setFilter] = useState<Filter>("all");
-  const [pondFilter, setPondFilter] = useState<string>(""); // "" = todos los estanques
-  const [selectedAlert, setSelectedAlert] = useState<Alert | null>(null);
+  const [pondFilter, setPondFilter] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const [ponds, setPonds] = useState<PondInfo[]>([]);
-  const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [rows, setRows] = useState<AlertRow[] | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
-
   const [refreshKey, setRefreshKey] = useState(0);
   const [resolvingIds, setResolvingIds] = useState<Set<string>>(() => new Set());
   const [resolveError, setResolveError] = useState<string | null>(null);
 
-  // Mapa pond_id -> nombre, para mostrar el estanque en cada alerta.
-  const pondNames = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const p of ponds) map.set(p.pond_id, p.name || p.pond_id);
-    return map;
-  }, [ponds]);
-
-  // Cargar estanques accesibles (para el selector y los nombres).
   useEffect(() => {
     let alive = true;
     getPonds()
-      .then((rows) => {
-        if (alive) setPonds(rows);
+      .then((list) => {
+        if (alive) setPonds(list);
       })
       .catch(() => {
-        /* el selector simplemente queda con "Todos" */
+        /* el selector queda solo con "Todos" */
       });
     return () => {
       alive = false;
@@ -98,121 +191,50 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
 
     async function load() {
       try {
-        setLoading(true);
-        setErrMsg(null);
-
-        // ✅ backend: GET /alerts (todas las accesibles) o /alerts?pond_id=...
-        const rows = await getAlerts({ pondId: pondFilter || undefined, limit: 200 });
+        const list = await getAlerts({ pondId: pondFilter || undefined, limit: 200 });
         if (!alive) return;
-
-        const safe = Array.isArray(rows) ? rows : [];
-
-        // ordenar por timestamp desc (más recientes arriba)
-        const sorted = [...safe].sort(
-          (a, b) => dateToMillis(b.timestamp) - dateToMillis(a.timestamp)
-        );
-
-        const mapped: Alert[] = sorted.map((row, idx) => {
-          const id = makeId(row, idx);
-          const severity = mapSeverity(row.severity);
-          const status: Alert["status"] = row.resolved ? "resolved" : "pending";
-
-          return {
-            id,
-            realId: row.id ?? id,
-            pondId: row.pond_id,
-            pondName: pondNames.get(row.pond_id) || row.pond_id,
-            type: buildType(row.severity),
-            severity,
-            timestamp: formatDateTime(row.timestamp),
-            status,
-            description: buildDescription(row),
-            recommendation: buildRecommendation(severity),
-          };
-        });
-
-        setAlerts(mapped);
-        setSelectedAlert((prev) => (prev && mapped.some((a) => a.id === prev.id) ? prev : null));
+        setRows(Array.isArray(list) ? list : []);
+        setErrMsg(null);
       } catch (e: any) {
         if (!alive) return;
-        const status = e?.response?.status;
-        setAlerts([]);
-        setSelectedAlert(null);
-        if (status === 401) {
-          setErrMsg("Tu sesión expiró. Inicia sesión nuevamente.");
-        } else if (status === 403) {
-          setErrMsg("No tienes permisos para ver estas alertas.");
-        } else {
-          setErrMsg(e?.response?.data?.detail || e?.message || "Error consultando alertas");
-        }
-      } finally {
-        if (!alive) return;
-        setLoading(false);
+        setRows((prev) => prev ?? []);
+        setErrMsg(e.message);
       }
     }
 
     load();
-    const t = setInterval(load, 5000);
+    const stop = refreshWhileVisible(load);
 
     return () => {
       alive = false;
-      clearInterval(t);
+      stop();
     };
-  }, [pondFilter, refreshKey, pondNames]);
+  }, [pondFilter, refreshKey]);
 
-  const severityColors = {
-    critical: {
-      bg: "bg-[#E74C3C]/10",
-      border: "border-[#E74C3C]",
-      text: "text-[#E74C3C]",
-      badge: "bg-[#E74C3C]",
-      ring: "ring-[#E74C3C]/20",
-    },
-    warning: {
-      bg: "bg-[#F1C40F]/10",
-      border: "border-[#F1C40F]",
-      text: "text-[#F1C40F]",
-      badge: "bg-[#F1C40F]",
-      ring: "ring-[#F1C40F]/20",
-    },
-    info: {
-      bg: "bg-[#3FA9F5]/10",
-      border: "border-[#3FA9F5]",
-      text: "text-[#3FA9F5]",
-      badge: "bg-[#3FA9F5]",
-      ring: "ring-[#3FA9F5]/20",
-    },
-  };
+  const alerts = useMemo(() => {
+    const names = new Map(ponds.map((p) => [p.pond_id, p.name || p.pond_id]));
+    return [...(rows ?? [])]
+      .sort((a, b) => dateToMillis(b.timestamp) - dateToMillis(a.timestamp))
+      .map((row, index) => toAlert(row, index, names));
+  }, [rows, ponds]);
 
-  const counts = useMemo(() => {
-    const pending = alerts.filter((a) => a.status === "pending").length;
-    const resolved = alerts.filter((a) => a.status === "resolved").length;
-    return { all: alerts.length, pending, resolved };
-  }, [alerts]);
+  const pending = alerts.filter((a) => !a.resolved).length;
+  const visible = alerts.filter((a) => filter === "all" || (filter === "resolved") === a.resolved);
+  const selected = visible.find((a) => a.id === selectedId) ?? null;
+  // En escritorio hay sitio para el detalle: se muestra la mas reciente si no se eligio ninguna.
+  const shown = selected ?? visible[0] ?? null;
+  const canResolve = canResolveAlert(getAuthUser());
 
-  const filteredAlerts = useMemo(() => {
-    if (filter === "all") return alerts;
-    return alerts.filter((a) => a.status === filter);
-  }, [alerts, filter]);
-
-  const handleResolve = async (alert: Alert) => {
-    if (resolvingIds.has(alert.id)) return;          // already in flight
+  const handleResolve = async (alert: Alert, outcome: AlertOutcome) => {
+    if (resolvingIds.has(alert.id)) return;
     setResolveError(null);
     setResolvingIds((prev) => new Set(prev).add(alert.id));
 
     try {
-      await resolveAlert(alert.realId);
-      // Success: refresh list from backend
+      await resolveAlert(alert.realId, outcome);
       setRefreshKey((k) => k + 1);
-      setSelectedAlert((prev) => (prev && prev.id === alert.id ? { ...prev, status: "resolved" } : prev));
     } catch (e: any) {
-      const status = e?.response?.status;
-      if (status === 403) {
-        // 403 is dispatched globally by api.ts — no additional action needed here
-      } else {
-        const detail = e?.response?.data?.detail ?? e?.message ?? "No se pudo resolver la alerta.";
-        setResolveError(detail);
-      }
+      setResolveError(e.message);
     } finally {
       setResolvingIds((prev) => {
         const next = new Set(prev);
@@ -222,45 +244,39 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
     }
   };
 
-  const currentUser = getAuthUser();
+  const select = (id: string) => {
+    const wide = window.matchMedia("(min-width: 1024px)").matches;
+    setSelectedId(!wide && selected?.id === id ? null : id);
+  };
+
+  const detailOf = (alert: Alert) => (
+    <AlertDetail
+      alert={alert}
+      canResolve={canResolve}
+      resolving={resolvingIds.has(alert.id)}
+      onResolve={(a, outcome) => void handleResolve(a, outcome)}
+    />
+  );
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Alerts Table */}
-      <div className="lg:col-span-2 space-y-4">
-        {/* Filters */}
-        <div className="flex flex-col gap-2 rounded-xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-row sm:flex-wrap sm:items-center">
-          <button
-            onClick={() => setFilter("all")}
-            className={`min-h-10 rounded-lg px-4 py-2 text-sm transition-all ${
-              filter === "all" ? "bg-[#3FA9F5] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            }`}
-          >
-            Todas ({counts.all})
-          </button>
-          <button
-            onClick={() => setFilter("pending")}
-            className={`min-h-10 rounded-lg px-4 py-2 text-sm transition-all ${
-              filter === "pending" ? "bg-[#3FA9F5] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            }`}
-          >
-            Pendientes ({counts.pending})
-          </button>
-          <button
-            onClick={() => setFilter("resolved")}
-            className={`min-h-10 rounded-lg px-4 py-2 text-sm transition-all ${
-              filter === "resolved" ? "bg-[#3FA9F5] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-            }`}
-          >
-            Resueltas ({counts.resolved})
-          </button>
-
-          {/* Filtro por estanque — por defecto "Todos los estanques" */}
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <div className="min-w-0 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Segmented
+            label="Estado de la alerta"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { id: "all", label: `Todas (${alerts.length})` },
+              { id: "pending", label: `Pendientes (${pending})` },
+              { id: "resolved", label: `Resueltas (${alerts.length - pending})` },
+            ]}
+          />
           <select
             aria-label="Filtrar por estanque"
             value={pondFilter}
             onChange={(e) => setPondFilter(e.target.value)}
-            className="w-full rounded-lg border border-gray-200 bg-gray-100 px-3 py-2 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-[#3FA9F5]/30 sm:ml-auto sm:w-auto"
+            className={cx(selectClass, "sm:w-auto")}
           >
             <option value="">Todos los estanques</option>
             {ponds.map((p) => (
@@ -269,187 +285,61 @@ export function AlertsTab({ pondId: _ignoredGlobalPond }: { pondId?: string }) {
               </option>
             ))}
           </select>
-
-          <div className="text-xs text-gray-500 flex items-center">
-            {loading ? "Cargando…" : pondFilter ? `Estanque: ${pondFilter}` : "Todos los estanques"}
-          </div>
         </div>
 
         {resolveError && (
-          <div className="bg-white rounded-xl p-3 border border-orange-200 text-sm text-orange-700 flex items-center justify-between">
-            <span>⚠️ {resolveError}</span>
-            <button onClick={() => setResolveError(null)} className="ml-2 text-orange-400 hover:text-orange-600">✕</button>
-          </div>
+          <Notice tone="error" onClose={() => setResolveError(null)}>
+            No se pudo guardar el cambio. {resolveError}
+          </Notice>
         )}
+        {errMsg && <Notice tone="error">{errMsg}</Notice>}
 
-        {errMsg && (
-          <div className="bg-white rounded-xl p-4 border border-red-200 text-sm text-red-600">
-            ❌ {errMsg}
-          </div>
-        )}
-
-        {/* Alerts List */}
-        <div className="space-y-3">
-          {filteredAlerts.length === 0 ? (
-            <div className="bg-white rounded-xl p-12 shadow-sm border border-gray-200 text-center">
-              <TriangleAlert className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-500">{loading ? "Cargando alertas…" : "No hay alertas para este filtro"}</p>
-            </div>
+        <Panel flush>
+          {rows === null ? (
+            <Skeleton label="Cargando la lista" rows={3} />
+          ) : visible.length === 0 ? (
+            <Empty
+              title={filter === "resolved" ? "Aún no hay alertas resueltas" : "No hay alertas pendientes"}
+              hint="Se crea una alerta cuando una lectura sale del rango configurado, es rara para el estanque o una sonda deja de medir."
+            />
           ) : (
-            filteredAlerts.map((alert, index) => {
-              const colors = severityColors[alert.severity];
-              const isSelected = selectedAlert?.id === alert.id;
-
-              return (
-                <motion.div
-                  key={alert.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.03 }}
-                  onClick={() => setSelectedAlert(alert)}
-                  className={`cursor-pointer rounded-xl border-2 bg-white p-4 shadow-sm transition-all ${
-                    isSelected
-                      ? `${colors.border} ring-4 ${colors.ring}`
-                      : "border-gray-200 hover:border-gray-300"
-                  }`}
-                >
-                  <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="flex min-w-0 flex-1 items-start gap-3">
-                      <div className={`${colors.bg} p-2 rounded-lg`}>
-                        <TriangleAlert className={`w-5 h-5 ${colors.text}`} />
-                      </div>
-
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1 flex-wrap">
-                          <h4 className="text-gray-900">{alert.type}</h4>
-                          <span className={`px-2 py-0.5 rounded text-xs text-white ${colors.badge} uppercase`}>
-                            {alert.severity}
-                          </span>
-                          <span className="px-2 py-0.5 rounded text-xs bg-gray-100 text-gray-600 border border-gray-200">
-                            {alert.pondName}
-                          </span>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 text-sm text-gray-500 sm:gap-4">
-                          <span className="flex items-center gap-1">
-                            <Clock className="w-3 h-3" />
-                            {alert.timestamp}
-                          </span>
-                          {alert.status === "pending" ? (
-                            <span className="text-[#F1C40F] flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              Pendiente
-                            </span>
-                          ) : (
-                            <span className="text-[#2ECC71] flex items-center gap-1">
-                              <CheckCircle className="w-3 h-3" />
-                              Resuelta
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {alert.status === "pending" && canResolveAlert(currentUser) && (
-                      <button
-                        disabled={resolvingIds.has(alert.id)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleResolve(alert);
-                        }}
-                        className="min-h-10 w-full rounded-lg bg-[#2ECC71] px-3 py-1.5 text-sm text-white transition-colors hover:bg-[#27AE60] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-                      >
-                        {resolvingIds.has(alert.id) ? "Resolviendo…" : "Resolver"}
-                      </button>
-                    )}
-                  </div>
-                </motion.div>
-              );
-            })
+            <ul className="divide-y divide-line">
+              {visible.map((alert) => {
+                const isSelected = selected?.id === alert.id;
+                return (
+                  <li key={alert.id} className={cx(isSelected ? "bg-action-tint" : shown?.id === alert.id && "lg:bg-action-tint")}>
+                    <button
+                      type="button"
+                      aria-expanded={isSelected}
+                      onClick={() => select(alert.id)}
+                      className={cx(
+                        "grid w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1.5 px-4 py-3.5 text-left transition-colors sm:grid-cols-[8.5rem_minmax(0,1fr)_auto] md:px-5",
+                        !isSelected && "hover:bg-ground"
+                      )}
+                    >
+                      <Tag tone={ALERT_LEVELS[alert.level].tone}>{ALERT_LEVELS[alert.level].label}</Tag>
+                      <span className="col-span-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-2 sm:row-start-1">
+                        <span className="block font-semibold text-ink">{alert.title}</span>
+                        <span className="block text-sm text-soft">
+                          {alert.pondName}, {formatRelativeTime(alert.timestamp).toLowerCase()}
+                        </span>
+                      </span>
+                      <span className={cx("col-start-2 row-start-1 text-sm font-semibold sm:col-start-3", !alert.resolved ? "text-ink" : alert.outcome === "false_alarm" ? "text-soft" : "text-ok")}>
+                        {stateLabel(alert)}
+                      </span>
+                    </button>
+                    {isSelected && <div className="border-t border-line bg-panel px-4 py-4 lg:hidden">{detailOf(alert)}</div>}
+                  </li>
+                );
+              })}
+            </ul>
           )}
-        </div>
+        </Panel>
       </div>
 
-      {/* Alert Detail Panel */}
-      <div className="lg:col-span-1">
-        {selectedAlert ? (
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="rounded-xl border border-gray-200 bg-white p-4 shadow-lg lg:sticky lg:top-20 lg:p-6"
-          >
-            <div className="flex items-center justify-between mb-6">
-              <h3 className="text-lg text-gray-900">Detalle de Alerta</h3>
-              <button
-                onClick={() => setSelectedAlert(null)}
-                className="p-1 hover:bg-gray-100 rounded-lg transition-colors"
-              >
-                <X className="w-5 h-5 text-gray-500" />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">Tipo</p>
-                <p className="text-gray-900">{selectedAlert.type}</p>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">Estanque</p>
-                <p className="text-gray-900">{selectedAlert.pondName}</p>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">Severidad</p>
-                <span
-                  className={`px-3 py-1 rounded text-sm text-white ${
-                    severityColors[selectedAlert.severity].badge
-                  } uppercase inline-block`}
-                >
-                  {selectedAlert.severity}
-                </span>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">Fecha y Hora</p>
-                <p className="text-gray-900">{selectedAlert.timestamp}</p>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">Estado</p>
-                <p className={selectedAlert.status === "pending" ? "text-[#F1C40F]" : "text-[#2ECC71]"}>
-                  {selectedAlert.status === "pending" ? "Pendiente" : "Resuelta"}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-2">Descripción</p>
-                <p className="text-sm text-gray-700 leading-relaxed">{selectedAlert.description}</p>
-              </div>
-
-              <div className="p-4 bg-blue-50 rounded-lg border border-blue-100">
-                <p className="text-xs text-blue-600 uppercase mb-2">Recomendación Operativa</p>
-                <p className="text-sm text-gray-700 leading-relaxed">{selectedAlert.recommendation}</p>
-              </div>
-
-              {selectedAlert.status === "pending" && canResolveAlert(currentUser) && (
-                <button
-                  onClick={() => void handleResolve(selectedAlert)}
-                  className="w-full px-4 py-3 bg-[#2ECC71] text-white rounded-lg hover:bg-[#27AE60] transition-colors flex items-center justify-center gap-2"
-                >
-                  <CheckCircle className="w-5 h-5" />
-                  Marcar como Resuelta
-                </button>
-              )}
-            </div>
-          </motion.div>
-        ) : (
-          <div className="rounded-xl border border-gray-200 bg-white p-6 text-center shadow-lg lg:sticky lg:top-20 lg:p-12">
-            <TriangleAlert className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-500">Selecciona una alerta para ver los detalles</p>
-          </div>
-        )}
-      </div>
+      <aside className="hidden lg:sticky lg:top-20 lg:block">
+        {shown && <Panel title={shown.title}>{detailOf(shown)}</Panel>}
+      </aside>
     </div>
   );
 }

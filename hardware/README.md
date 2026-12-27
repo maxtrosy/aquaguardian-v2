@@ -21,7 +21,10 @@ hardware/
 │   └── wokwi.toml
 └── gateway/
     ├── decoder.js           codec para ChirpStack / gateway RAK
-    └── decoder.test.mjs     pruebas del codec (mismo vector que el firmware)
+    ├── decoder.test.mjs     pruebas del codec (mismo vector que el firmware)
+    ├── enviar.py            sube las lecturas a la API; las guarda si no hay internet
+    ├── gateway.example.json su configuración: dirección de la API y clave de cada nodo
+    └── aquaguardian-gateway.service   para que arranque solo en la Raspberry Pi
 ```
 
 ## Comandos
@@ -45,6 +48,15 @@ Pruebas del decodificador, desde la raíz del repo:
 ```powershell
 node --test hardware/gateway/decoder.test.mjs
 ```
+
+Pruebas del programa que sube las lecturas, contra la API:
+
+```powershell
+cd apps/api
+pytest -q tests/test_gateway.py
+```
+
+Cómo instalarlo: [sección 8 del diseño](../docs/HARDWARE_LORAWAN.md#8-del-gateway-a-la-api).
 
 ## Simulación en Wokwi
 

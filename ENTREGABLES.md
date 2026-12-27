@@ -1,8 +1,8 @@
 # Entregables — AquaGuardian v2
 
 Sistema inteligente de monitoreo de calidad de agua para estanques acuícolas.
-Detecta anomalías en tiempo real mediante un motor híbrido: **PyTorch Autoencoder** (local)
-con **fallback por reglas** (producción).
+Compara cada lectura con los **límites** del estanque y, de forma opcional, con un **pronóstico**
+de lo que debería marcar a esa hora (red neuronal entrenada en PyTorch con datos simulados).
 
 ---
 
@@ -27,7 +27,7 @@ con **fallback por reglas** (producción).
 | Base de datos | PostgreSQL (Neon) |
 | ORM / Migraciones | SQLAlchemy + Alembic |
 | Autenticación | JWT + bcrypt + RBAC |
-| IA | PyTorch Autoencoder (local) / motor de reglas (producción) |
+| IA | Red neuronal de pronóstico entrenada en PyTorch (opcional) / límites por estanque (producción) |
 | Deploy backend | Render |
 | Deploy frontend | Vercel |
 | Base de datos gestionada | Neon |
@@ -46,7 +46,7 @@ con **fallback por reglas** (producción).
 - Ingesta y consulta de mediciones de calidad de agua.
 - Generación y resolución de alertas.
 - Recomendaciones derivadas de anomalías.
-- Motor de detección de anomalías híbrido (PyTorch + fallback por reglas).
+- Detección de anomalías con los límites de cada estanque y un pronóstico opcional.
 - Endpoints de observabilidad: `/health`, `/ready`, `/version`, `/metrics/simple`.
 - Documentación OpenAPI/Swagger con tags y summaries.
 
@@ -77,7 +77,7 @@ con **fallback por reglas** (producción).
 
 ## 6. Cómo correr el proyecto local
 
-### Backend (motor de reglas, sin dependencias ML)
+### Backend
 
 ```powershell
 cd apps/api
@@ -89,18 +89,14 @@ pip install -r requirements.txt
 
 → http://localhost:8000 · Swagger en http://localhost:8000/docs
 
-### Backend con PyTorch (opcional)
+### Backend con el pronóstico (opcional)
 
 ```powershell
-# Entrenar el modelo una sola vez
-python ml/generate_dataset.py
-python ml/train.py
-
 cd apps/api
 .\scripts\run_dev_ml.ps1
 ```
 
-→ http://localhost:8001 · `/ml/status` devuelve `engine: pytorch-autoencoder`
+→ `/ml/status` devuelve `engine: rules+forecast`. No hay que instalar ni entrenar nada.
 
 ### Frontend
 
@@ -125,7 +121,7 @@ pytest -q
 
 (o usar el wrapper `.\scripts\run_tests.ps1`)
 
-Estado actual: **175 tests backend pasando**.
+Para las pruebas de la interfaz y las de PostgreSQL, ver [README.md](README.md#tests).
 
 ---
 
@@ -165,19 +161,17 @@ Migraciones actuales (`apps/api/alembic/versions/`):
 | 0003 | `is_active` en users |
 | 0004 | Asignaciones de estanques (pond_assignments) |
 | 0005 | Gestión administrativa de usuarios |
+| 0006 | Alertas agrupadas, notificaciones guardadas y cierre de sesiones |
 
 ---
 
 ## 10. Limitaciones conocidas
 
-- El motor PyTorch corre **solo en entorno local**; en producción (Render) se usa el
-  fallback por reglas para mantener el tamaño de build acotado (`USE_ML_MODEL=false`).
-- El frontend genera un único chunk JS grande (~907 kB). Funcional, pero hay margen
+- El pronóstico se entrenó y se probó **solo con datos simulados**. Producción usa los límites
+  (`USE_ML_MODEL=false`) hasta probarlo con lecturas reales.
+- El frontend genera un único chunk JS grande (~700 kB). Funcional, pero hay margen
   de optimización con code-splitting.
-- No hay suite de tests E2E del frontend (Cypress/Playwright). Validación E2E manual
-  con el checklist de entrega y los smoke scripts.
 - `/metrics/simple` usa métricas en memoria que se reinician con cada restart del proceso.
-- `scripts/send_test_data.ps1` está vacío (placeholder pendiente).
 
 ---
 

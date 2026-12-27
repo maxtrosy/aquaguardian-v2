@@ -1,38 +1,42 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { LoginScreen } from "./components/LoginScreen";
-import { RegisterScreen } from "./components/RegisterScreen";
 import { Sidebar } from "./components/Sidebar";
 import { Header } from "./components/Header";
 import { UserProfilePanel } from "./components/UserProfilePanel";
 import { AlertsPanel } from "./components/AlertsPanel";
-import { DashboardTab } from "./components/DashboardTab";
-import { TrendsTab } from "./components/TrendsTab";
-import { AlertsTab } from "./components/AlertsTab";
-import { PondsManagerTab } from "./components/PondsManagerTab";
-import { PondStatusTab } from "./components/PondStatusTab";
-import { DevicesTab } from "./components/DevicesTab";
-import { SettingsTab } from "./components/SettingsTab";
 import { AccessDeniedMessage } from "./components/AccessDeniedMessage";
-import { AdminAuditPage } from "./admin/AdminAuditPage";
-import { AdminUserDetail } from "./admin/AdminUserDetail";
-import { AdminUserForm } from "./admin/AdminUserForm";
-import { AdminUsersPage } from "./admin/AdminUsersPage";
-import { PasswordFlowScreen } from "./auth/PasswordFlows";
+import { Panel, Sheet, Skeleton } from "./components/kit";
 
 import { getEdgeDevices } from "../services/pondService";
 import { clearAuth, getAuthUser, getMe, isAuthenticated, saveAuthUser, type AuthUser } from "../services/authService";
 import { isAdmin } from "../utils/permissions";
+import { refreshWhileVisible } from "../utils/polling";
+
+// Cada pantalla se descarga cuando se abre: para iniciar sesion no hacen falta las graficas.
+const RegisterScreen = lazy(() => import("./components/RegisterScreen").then((m) => ({ default: m.RegisterScreen })));
+const DashboardTab = lazy(() => import("./components/DashboardTab").then((m) => ({ default: m.DashboardTab })));
+const TrendsTab = lazy(() => import("./components/TrendsTab").then((m) => ({ default: m.TrendsTab })));
+const AlertsTab = lazy(() => import("./components/AlertsTab").then((m) => ({ default: m.AlertsTab })));
+const PondsManagerTab = lazy(() => import("./components/PondsManagerTab").then((m) => ({ default: m.PondsManagerTab })));
+const PondStatusTab = lazy(() => import("./components/PondStatusTab").then((m) => ({ default: m.PondStatusTab })));
+const DevicesTab = lazy(() => import("./components/DevicesTab").then((m) => ({ default: m.DevicesTab })));
+const SettingsTab = lazy(() => import("./components/SettingsTab").then((m) => ({ default: m.SettingsTab })));
+const AdminAuditPage = lazy(() => import("./admin/AdminAuditPage").then((m) => ({ default: m.AdminAuditPage })));
+const AdminUserDetail = lazy(() => import("./admin/AdminUserDetail").then((m) => ({ default: m.AdminUserDetail })));
+const AdminUserForm = lazy(() => import("./admin/AdminUserForm").then((m) => ({ default: m.AdminUserForm })));
+const AdminUsersPage = lazy(() => import("./admin/AdminUsersPage").then((m) => ({ default: m.AdminUsersPage })));
+const PasswordFlowScreen = lazy(() => import("./auth/PasswordFlows").then((m) => ({ default: m.PasswordFlowScreen })));
 
 const TAB_TITLES: Record<string, string> = {
   dashboard: "Dashboard",
   trends: "Tendencias",
   alerts: "Alertas",
-  ponds: "Gestión de Estanques",
-  "pond-status": "Estado del Estanque",
+  ponds: "Gestión de estanques",
+  "pond-status": "Estado del estanque",
   "edge-devices": "Dispositivos",
   settings: "Configuración",
-  "admin-users": "Administracion / Usuarios",
-  "admin-audit": "Administracion / Auditoria",
+  "admin-users": "Usuarios",
+  "admin-audit": "Auditoría",
 };
 
 function App() {
@@ -47,7 +51,7 @@ function App() {
   const [isAlertsPanelOpen, setIsAlertsPanelOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [selectedPond, setSelectedPond] = useState<string>("");
-  const [systemOnline, setSystemOnline] = useState(false);
+  const [systemOnline, setSystemOnline] = useState<boolean | null>(null); // null = aún sin respuesta
   const [sensorsActive, setSensorsActive] = useState(0);
   const [sensorsTotal, setSensorsTotal] = useState(0);
 
@@ -61,7 +65,7 @@ function App() {
     setIsProfilePanelOpen(false);
     setIsAlertsPanelOpen(false);
     setSelectedPond("");
-    setSystemOnline(false);
+    setSystemOnline(null);
     setSensorsActive(0);
     setSensorsTotal(0);
     setActiveTab("dashboard");
@@ -103,7 +107,7 @@ function App() {
     let alive = true;
 
     if (currentScreen !== "dashboard") {
-      setSystemOnline(false);
+      setSystemOnline(null);
       setSensorsActive(0);
       setSensorsTotal(0);
       return;
@@ -126,11 +130,11 @@ function App() {
     };
 
     fetchSystem();
-    const id = window.setInterval(fetchSystem, 15000);
+    const stop = refreshWhileVisible(fetchSystem);
 
     return () => {
       alive = false;
-      window.clearInterval(id);
+      stop();
     };
   }, [currentScreen, sessionKey]);
 
@@ -143,7 +147,6 @@ function App() {
     setCurrentScreen("dashboard");
   };
 
-  const handleRegister = () => setCurrentScreen("dashboard");
   const handleMenuItemClick = (itemId: string) => {
     setIsMobileNavOpen(false);
     if (itemId === "admin-users") {
@@ -161,13 +164,6 @@ function App() {
   };
   const handlePondChange = useCallback((pondId: string) => setSelectedPond(pondId), []);
 
-  useEffect(() => {
-    document.body.style.overflow = isMobileNavOpen ? "hidden" : "";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [isMobileNavOpen]);
-
   const path = route.split("?")[0] || "/";
   const isAdminRoute = path === "/admin" || path.startsWith("/admin/");
   const adminActiveTab = path.startsWith("/admin/audit") ? "admin-audit" : "admin-users";
@@ -175,7 +171,7 @@ function App() {
 
   const renderAdminRoute = () => {
     if (!isAdmin(currentUser)) {
-      return <AccessDeniedMessage message="Necesitas rol de administrador para ver esta seccion." onBack={() => navigate("/")} />;
+      return <AccessDeniedMessage message="Necesitas rol de administrador para ver esta sección." onBack={() => navigate("/")} />;
     }
 
     if (path === "/admin" || path === "/admin/users") {
@@ -195,7 +191,7 @@ function App() {
     if (path === "/admin/audit") {
       return <AdminAuditPage />;
     }
-    return <AccessDeniedMessage message="La ruta de administracion no existe." onBack={() => navigate("/admin/users")} />;
+    return <AccessDeniedMessage message="Esta página de administración no existe." onBack={() => navigate("/admin/users")} />;
   };
 
   const renderTabContent = () => {
@@ -222,19 +218,19 @@ function App() {
   };
 
   if (path === "/accept-invite") {
-    return <PasswordFlowScreen kind="accept-invite" onNavigate={navigate} />;
+    return <Suspense fallback={null}><PasswordFlowScreen kind="accept-invite" onNavigate={navigate} /></Suspense>;
   }
 
   if (path === "/forgot-password") {
-    return <PasswordFlowScreen kind="forgot-password" onNavigate={navigate} />;
+    return <Suspense fallback={null}><PasswordFlowScreen kind="forgot-password" onNavigate={navigate} /></Suspense>;
   }
 
   if (path === "/reset-password") {
-    return <PasswordFlowScreen kind="reset-password" onNavigate={navigate} />;
+    return <Suspense fallback={null}><PasswordFlowScreen kind="reset-password" onNavigate={navigate} /></Suspense>;
   }
 
   if (path === "/change-password" && isAuthenticated()) {
-    return <PasswordFlowScreen kind="change-password" onNavigate={navigate} />;
+    return <Suspense fallback={null}><PasswordFlowScreen kind="change-password" onNavigate={navigate} /></Suspense>;
   }
 
   if (currentScreen === "login") {
@@ -242,46 +238,35 @@ function App() {
   }
 
   if (currentScreen === "register") {
-    return <RegisterScreen onRegister={handleRegister} onSwitchToLogin={() => setCurrentScreen("login")} />;
+    return (
+      <Suspense fallback={null}>
+        <RegisterScreen onRegister={handleLogin} onSwitchToLogin={() => setCurrentScreen("login")} />
+      </Suspense>
+    );
   }
 
   const title = TAB_TITLES[effectiveActiveTab] ?? "Dashboard";
 
+  const sidebar = (
+    <Sidebar
+      activeItem={effectiveActiveTab}
+      onItemClick={handleMenuItemClick}
+      systemOnline={systemOnline}
+      sensorsActive={sensorsActive}
+      sensorsTotal={sensorsTotal}
+      currentUser={currentUser}
+    />
+  );
+
   return (
-    <div className="min-h-screen overflow-x-hidden bg-[#F5F7FA]">
-      <div className="hidden md:block">
-        <Sidebar
-          activeItem={effectiveActiveTab}
-          onItemClick={handleMenuItemClick}
-          systemOnline={systemOnline}
-          sensorsActive={sensorsActive}
-          sensorsTotal={sensorsTotal}
-          aiStatus="OK"
-          currentUser={currentUser}
-        />
-      </div>
+    <div className="min-h-screen bg-ground">
+      <aside className="fixed inset-y-0 left-0 hidden w-60 overflow-y-auto border-r border-line md:block">{sidebar}</aside>
 
-      {isMobileNavOpen && (
-        <div className="fixed inset-0 z-40 md:hidden" aria-modal="true" role="dialog">
-          <button
-            type="button"
-            aria-label="Cerrar menu"
-            className="absolute inset-0 bg-slate-950/60"
-            onClick={() => setIsMobileNavOpen(false)}
-          />
-          <Sidebar
-            activeItem={effectiveActiveTab}
-            onItemClick={handleMenuItemClick}
-            systemOnline={systemOnline}
-            sensorsActive={sensorsActive}
-            sensorsTotal={sensorsTotal}
-            aiStatus="OK"
-            currentUser={currentUser}
-          />
-        </div>
-      )}
+      <Sheet open={isMobileNavOpen} onClose={() => setIsMobileNavOpen(false)} label="Menú" side="left">
+        {sidebar}
+      </Sheet>
 
-      <div className="min-w-0 md:ml-64">
+      <div className="min-w-0 md:ml-60">
         <Header
           selectedPond={selectedPond}
           onMenuClick={() => setIsMobileNavOpen(true)}
@@ -292,25 +277,28 @@ function App() {
           sessionKey={sessionKey}
         />
 
-        <main className="px-4 pb-6 pt-36 sm:px-5 md:p-6 md:pt-20">
-          <div className="mb-5 min-w-0 md:mb-6">
-            <p className="text-xs text-gray-500">AquaGuardian / {title}</p>
-            <h2 className="break-words text-xl font-semibold text-gray-900 md:text-2xl">{title}</h2>
-          </div>
-
-          <div className="min-w-0" key={`${sessionKey}-${activeTab}`}>{renderTabContent()}</div>
-
-          <div className="mt-8 rounded-xl border border-gray-200 bg-white p-4 text-center">
-            <p className="text-sm text-gray-600">
-              <span className="font-semibold text-gray-900">AquaGuardian</span> - Intelligent Aquaculture Monitoring
-              System
-            </p>
-            <p className="text-xs text-gray-500 mt-1">Powered by AI | Sistema Industrial de Monitoreo Predictivo</p>
+        <main className="mx-auto max-w-7xl px-4 pb-12 pt-5 md:px-6">
+          <h2 className="mb-4 break-words text-xl text-ink md:text-2xl">{title}</h2>
+          <div className="min-w-0" key={`${sessionKey}-${activeTab}`}>
+            <Suspense
+              fallback={
+                <Panel flush>
+                  <Skeleton label={`Abriendo ${title}`} rows={5} />
+                </Panel>
+              }
+            >
+              {renderTabContent()}
+            </Suspense>
           </div>
         </main>
       </div>
 
-      <UserProfilePanel isOpen={isProfilePanelOpen} onClose={() => setIsProfilePanelOpen(false)} onLogout={handleLogout} />
+      <UserProfilePanel
+        isOpen={isProfilePanelOpen}
+        onClose={() => setIsProfilePanelOpen(false)}
+        onLogout={handleLogout}
+        onNavigate={navigate}
+      />
       <AlertsPanel isOpen={isAlertsPanelOpen} onClose={() => setIsAlertsPanelOpen(false)} pondId={selectedPond} />
     </div>
   );

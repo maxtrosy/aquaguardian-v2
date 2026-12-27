@@ -87,10 +87,12 @@ Columna `engine` agregada en auditoría (migración 0002).
 - `GET /auth/me` → devuelve usuario autenticado
 - Tokens son demo (`dev-token-{user_id}`), sin JWT real todavía
 
-### devices 🔶 Parcial
+### devices ✅ Completo, salvo el historial de batería
 
 - `GET /edge/devices` → `devices_repository.list_devices_by_user(db, user_id)` ✅
 - `GET /edge/devices/{id}` → `devices_repository.get_device_by_id(db, ...)` ✅
+- Registrar, editar, mover, eliminar y cambiar la clave → `sensor_service`, desde la migración 0007 ✅
+- `POST /edge/readings` guarda lecturas, batería, voltaje, señal y última conexión ✅
 - `GET /edge/devices/{id}/history` → **computado dinámicamente**, no tabla real ⚠️
 
 El historial de dispositivos no tiene tabla dedicada. Se genera desde el `last_seen` + `battery` del dispositivo. No es un gap crítico para el MVP, pero debe documentarse como pendiente.
@@ -100,7 +102,7 @@ El historial de dispositivos no tiene tabla dedicada. Se genera desde el `last_s
 Los resultados del análisis ML se guardan **inline en la tabla `measurements`** (score, is_anomaly, severity, engine, model_version). No existe una tabla `ml_analyses` separada.
 
 Esta es una decisión válida para el MVP. Una tabla separada sería útil para:
-- Guardar el vector latente del autoencoder
+- Guardar lo que el pronóstico esperaba de cada lectura
 - Comparar resultados de diferentes engines históricos
 - Auditoría de decisiones ML
 
@@ -135,4 +137,4 @@ Pendiente para una fase futura.
 |---|---|
 | DATABASE_URL expuesta en logs | Logging configurado para no logguear URL ni credenciales |
 | Neon fuera de línea | Fallback memoria activo; producción tiene `USE_DATABASE=true` y Neon es managed |
-| PyTorch en producción | `USE_ML_MODEL=false` en Render; fallback rules activo |
+| Pronóstico en producción | `USE_ML_MODEL=false` en Render; se usan solo los límites |

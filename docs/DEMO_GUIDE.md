@@ -41,7 +41,7 @@ Respuesta esperada:
 Invoke-RestMethod https://aquaguardian-api-cz91.onrender.com/ml/status
 ```
 
-Respuesta esperada (producción usa fallback):
+Respuesta esperada (producción usa solo los límites):
 ```json
 {
   "status": "ready",
@@ -52,130 +52,84 @@ Respuesta esperada (producción usa fallback):
 
 ---
 
-## Demo local con motor PyTorch
+## Demo local con el pronóstico
 
-### 1. Entrenar el modelo (una sola vez)
-
-```powershell
-cd C:\Users\maxtr\Documents\GitHub\aquaguardian-v2
-python ml/generate_dataset.py
-python ml/train.py
-```
-
-### 2. Levantar backend con PyTorch
+### 1. Levantar el backend
 
 ```powershell
-cd apps/api
+cd C:\Users\maxtr\Documents\GitHub\aquaguardian-v2\apps\api
 .\scripts\run_dev_ml.ps1
 ```
 
-Debe mostrar en el log:
-```
-Checkpoint format: raw state_dict (OrderedDict)
-PyTorch autoencoder loaded – threshold=1.000241
-```
+Usa el puerto 8000, o el 8001 si está ocupado. Los estanques de ejemplo empiezan con tres días de lecturas.
 
-### 3. Verificar engine activo
+### 2. Verificar que está activo
 
 ```powershell
-Invoke-RestMethod http://localhost:8001/ml/status
+Invoke-RestMethod http://localhost:8000/ml/status
 ```
 
 Respuesta esperada:
 ```json
 {
   "status": "ready",
-  "engine": "pytorch-autoencoder",
+  "engine": "rules+forecast",
   "model_available": true,
-  "model_version": "pytorch-ae-v1",
-  "framework": "PyTorch"
+  "model_version": "pond-forecaster-v1"
 }
 ```
 
-### 4. Probar anomalía crítica
+### 3. Enviar una lectura rara que no rompe ningún límite
 
 ```powershell
-Invoke-RestMethod -Method Post `
-  -Uri "http://localhost:8001/ml/anomaly" `
-  -ContentType "application/json" `
-  -Body '{
-    "pond_id": "p1",
-    "temperature": 33.5,
-    "ph": 5.9,
-    "oxygen": 3.2,
-    "turbidity": 68.0,
-    "nitrite": 0.2,
-    "ammonia": 0.7
-  }'
-```
-
-Esperado: `is_anomaly: true`, `severity: high`, `engine: pytorch-autoencoder`
-
-### 5. Probar medición normal
-
-```powershell
-Invoke-RestMethod -Method Post `
-  -Uri "http://localhost:8001/ml/anomaly" `
-  -ContentType "application/json" `
-  -Body '{
-    "pond_id": "p1",
-    "temperature": 27.0,
-    "ph": 7.2,
-    "oxygen": 6.8,
-    "turbidity": 18.0,
-    "nitrite": 0.1,
-    "ammonia": 0.1
-  }'
-```
-
-Esperado: `is_anomaly: false`, `severity: normal`, `engine: pytorch-autoencoder`
-
-### 6. Probar POST /measurements con login
-
-```powershell
-# Login
 $login = Invoke-RestMethod -Method Post `
-  -Uri "http://localhost:8001/auth/login" `
+  -Uri "http://localhost:8000/auth/login" `
   -ContentType "application/json" `
   -Body '{"email":"admin@aquaguardian.com","password":"aquaguardian123"}'
 
 $headers = @{ Authorization = "Bearer $($login.auth.access_token)" }
 
-# Medición crítica
 Invoke-RestMethod -Method Post `
-  -Uri "http://localhost:8001/measurements" `
+  -Uri "http://localhost:8000/measurements" `
   -Headers $headers `
   -ContentType "application/json" `
   -Body '{
     "pond_id": "pond-001",
-    "temperature": 33.5,
-    "ph": 5.9,
-    "oxygen": 3.2,
-    "turbidity": 68.0,
-    "nitrite": 0.2,
-    "ammonia": 0.7
+    "temperature": 27.2,
+    "ph": 7.35,
+    "oxygen": 4.3,
+    "turbidity": 18.0,
+    "nitrite": 0.08,
+    "ammonia": 0.1
   }'
 ```
 
-Esperado: `analysis.engine: pytorch-autoencoder`, `alert` creada.
+El oxígeno mínimo es 4 mg/L, así que los límites no dicen nada. Esperado: `analysis.flags` incluye
+`oxygen_unusual_low` y se crea la alerta "Oxígeno disuelto más bajo de lo esperado", con el rango que se
+esperaba a esa hora. Según la hora de la demo, también puede avisar de la temperatura o el pH.
 
-### 7. Ver alertas
+### 4. Enviar una lectura crítica
+
+La misma petición con `"oxygen": 1.0`. Esperado: `severity: high` y `flags` empieza por `oxygen_low`.
+Aquí deciden los límites.
+
+### 5. Ver las alertas
 
 ```powershell
-Invoke-RestMethod -Uri "http://localhost:8001/alerts" -Headers $headers
+Invoke-RestMethod -Uri "http://localhost:8000/alerts" -Headers $headers
 ```
 
 ---
 
 ## Puntos clave para la sustentación
 
-1. **El sistema tiene fallback robusto.** Si PyTorch no está disponible (sin artifacts, sin torch instalado), el sistema cae automáticamente a reglas. La API nunca crashea.
+1. **Los límites siempre están.** Si el pronóstico falla o el estanque es nuevo, la lectura se analiza igual con los límites.
 
-2. **El motor PyTorch funciona localmente.** Se entrenó un autoencoder (6→16→8→3→8→16→6) sobre datos sintéticos de calidad de agua. Threshold calculado en el percentil 95 del error de reconstrucción sobre datos normales.
+2. **El pronóstico ve lo que los límites no.** En estanques simulados que no conocía, los límites avisaron del 42 % de las fallas y los dos juntos del 92 %, con cerca de una falsa alarma al mes. Son datos simulados: falta probarlo con lecturas reales.
 
-3. **Producción se mantiene estable con reglas.** `torch` pesa ~900MB, lo que complicaría el build de Render. La decisión es pragmática: estabilidad sobre IA en producción hasta validar el build.
+3. **Producción usa solo los límites.** No es por espacio: el modelo pesa 90 KB y no necesita PyTorch. Es porque en estanques distintos a los del entrenamiento las falsas alarmas suben a unas nueve al mes.
 
-4. **La arquitectura permite activar PyTorch en producción** con solo cambiar `USE_ML_MODEL=true` en las env vars de Render y confirmar que el build funciona.
+4. **El primer modelo se descartó con números.** Era un autoencoder que no encontró ninguna anomalía que los límites no vieran. El detalle está en [MODEL.md](MODEL.md).
 
 5. **PostgreSQL Neon está conectado.** `USE_DATABASE=true` en producción. Los datos de mediciones, alertas y estanques se persisten en la base de datos real.
 

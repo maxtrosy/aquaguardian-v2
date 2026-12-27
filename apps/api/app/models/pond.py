@@ -1,8 +1,7 @@
-from datetime import datetime
-
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import relationship
 
+from app.core.clock import utc_now
 from app.db.base import Base
 
 
@@ -15,9 +14,9 @@ class Pond(Base):
     name = Column(String, nullable=False)
     location = Column(String, nullable=True)
     status = Column(String, default="normal", nullable=False)
-    last_update = Column(DateTime, default=datetime.utcnow, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    last_update = Column(DateTime, default=utc_now, nullable=False)
+    created_at = Column(DateTime, default=utc_now, nullable=False)
+    updated_at = Column(DateTime, default=utc_now, nullable=False)
 
     user = relationship("User", back_populates="ponds")
     measurements = relationship("Measurement", back_populates="pond", cascade="all, delete-orphan")

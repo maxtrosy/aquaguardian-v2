@@ -2,8 +2,9 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Save } from "lucide-react";
 
 import { createUser, getUser, updateUser, type AdminUser, type UserRole } from "../../services/adminService";
+import { Button, Field, inputClass, Notice, Panel, selectClass, Skeleton } from "../components/kit";
 import { AdminShell } from "./AdminShell";
-import { ADMIN_ROLES, errorMessage, inviteStatusLabel, roleLabel } from "./adminUtils";
+import { ADMIN_ROLES, errorMessage, roleLabel, statusLabel } from "./adminUtils";
 import { PondAssignmentEditor } from "./PondAssignmentEditor";
 
 type AdminUserFormProps = {
@@ -11,15 +12,12 @@ type AdminUserFormProps = {
   onNavigate: (path: string) => void;
 };
 
-const INVITE_STATUSES = ["active", "pending_invite", "password_reset_required", "disabled"];
-
 export function AdminUserForm({ userId, onNavigate }: AdminUserFormProps) {
   const isEditing = Boolean(userId);
   const [user, setUser] = useState<AdminUser | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<UserRole>("viewer");
-  const [inviteStatus, setInviteStatus] = useState("pending_invite");
   const [loading, setLoading] = useState(isEditing);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -34,7 +32,6 @@ export function AdminUserForm({ userId, onNavigate }: AdminUserFormProps) {
       setName(found.name);
       setEmail(found.email);
       setRole(found.role as UserRole);
-      setInviteStatus(found.invite_status);
     } catch (error) {
       setMessage(errorMessage(error, "No se pudo cargar el usuario."));
     } finally {
@@ -47,9 +44,9 @@ export function AdminUserForm({ userId, onNavigate }: AdminUserFormProps) {
   }, [userId]);
 
   const validate = () => {
-    if (!name.trim()) return "El nombre es requerido.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "El correo no es valido.";
-    if (!ADMIN_ROLES.includes(role as any)) return "El rol no es valido.";
+    if (!name.trim()) return "Escribe el nombre.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Revisa el correo: falta el formato nombre@dominio.com.";
+    if (!ADMIN_ROLES.includes(role as any)) return "Elige un rol.";
     return "";
   };
 
@@ -69,7 +66,6 @@ export function AdminUserForm({ userId, onNavigate }: AdminUserFormProps) {
           name: name.trim(),
           email: email.trim().toLowerCase(),
           role,
-          invite_status: inviteStatus,
         });
         setUser(updated);
         setMessage("Usuario actualizado.");
@@ -91,93 +87,59 @@ export function AdminUserForm({ userId, onNavigate }: AdminUserFormProps) {
   return (
     <AdminShell
       title={isEditing ? "Editar usuario" : "Nuevo usuario"}
-      description={isEditing ? "Actualiza datos, rol y estado de invitacion." : "Crea una cuenta invitada y envia el correo inicial."}
+      description={isEditing ? "Datos y rol." : "Se crea la cuenta y se envía la invitación por correo."}
       action={
-        <button
-          type="button"
-          onClick={() => onNavigate("/admin/users")}
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-gray-200 px-3 text-sm text-gray-700 hover:bg-gray-50"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Usuarios
-        </button>
+        <Button icon={ArrowLeft} onClick={() => onNavigate("/admin/users")}>
+          Volver a usuarios
+        </Button>
       }
     >
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <form onSubmit={handleSubmit} className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <Panel>
           {loading ? (
-            <p className="text-sm text-gray-500">Cargando usuario...</p>
+            <Skeleton label="Cargando usuario" />
           ) : (
-            <div className="space-y-4">
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-gray-700">Nombre</span>
+            <form onSubmit={handleSubmit} noValidate className="max-w-md space-y-4">
+              <Field id="user-name" label="Nombre">
+                <input id="user-name" value={name} onChange={(event) => setName(event.target.value)} className={inputClass} />
+              </Field>
+              <Field id="user-email" label="Correo electrónico">
                 <input
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  className="h-10 w-full rounded-lg border border-gray-200 px-3 text-sm focus:border-[#3FA9F5] focus:outline-none focus:ring-4 focus:ring-[#3FA9F5]/10"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-gray-700">Correo</span>
-                <input
+                  id="user-email"
                   type="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
-                  className="h-10 w-full rounded-lg border border-gray-200 px-3 text-sm focus:border-[#3FA9F5] focus:outline-none focus:ring-4 focus:ring-[#3FA9F5]/10"
+                  className={inputClass}
                 />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-gray-700">Rol</span>
-                <select
-                  value={role}
-                  onChange={(event) => setRole(event.target.value as UserRole)}
-                  className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-[#3FA9F5] focus:outline-none focus:ring-4 focus:ring-[#3FA9F5]/10"
-                >
+              </Field>
+              <Field id="user-role" label="Rol">
+                <select id="user-role" value={role} onChange={(event) => setRole(event.target.value as UserRole)} className={selectClass}>
                   {ADMIN_ROLES.map((item) => (
                     <option key={item} value={item}>
                       {roleLabel(item)}
                     </option>
                   ))}
                 </select>
-              </label>
-              {isEditing && user && (
-                <div className="rounded-lg bg-gray-50 p-3">
-                  <p className="text-xs font-medium uppercase tracking-wide text-gray-500">Estado de cuenta</p>
-                  <p className="mt-1 text-sm font-medium text-gray-900">{user.is_active ? "Activa" : "Inactiva"}</p>
-                </div>
+              </Field>
+              {user && (
+                <p className="text-sm text-soft">
+                  Estado: {statusLabel(user).toLowerCase()}. Para activar, desactivar o reenviar la invitación, abre el
+                  detalle del usuario.
+                </p>
               )}
-              {isEditing && (
-                <label className="block">
-                  <span className="mb-1 block text-sm font-medium text-gray-700">Estado de invitacion</span>
-                  <select
-                    value={inviteStatus}
-                    onChange={(event) => setInviteStatus(event.target.value)}
-                    className="h-10 w-full rounded-lg border border-gray-200 bg-white px-3 text-sm focus:border-[#3FA9F5] focus:outline-none focus:ring-4 focus:ring-[#3FA9F5]/10"
-                  >
-                    {INVITE_STATUSES.map((item) => (
-                      <option key={item} value={item}>
-                        {inviteStatusLabel(item)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-
-              {message && <p className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-800">{message}</p>}
-
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#3FA9F5] px-4 text-sm font-medium text-white hover:bg-[#2d94de] disabled:opacity-50"
-              >
-                <Save className="h-4 w-4" />
-                {saving ? "Guardando..." : "Guardar"}
-              </button>
-            </div>
+              {message && <Notice tone={message === "Usuario actualizado." ? "ok" : "error"}>{message}</Notice>}
+              <Button type="submit" variant="primary" icon={Save} busy={saving}>
+                {isEditing ? "Guardar cambios" : "Crear e invitar"}
+              </Button>
+            </form>
           )}
-        </form>
+        </Panel>
 
-        {user && <PondAssignmentEditor user={user} onChanged={loadUser} />}
+        {user && (
+          <Panel title="Estanques asignados">
+            <PondAssignmentEditor user={user} onChanged={loadUser} />
+          </Panel>
+        )}
       </div>
     </AdminShell>
   );

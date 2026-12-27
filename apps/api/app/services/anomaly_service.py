@@ -1,28 +1,29 @@
 """
 anomaly_service.py
 ------------------
-Hybrid anomaly detection service.
+Says how good or bad a reading is and why.
 
-Priority:
-  1. PyTorch autoencoder (if USE_ML_MODEL=true and artifacts exist)
-  2. Rule-based engine (fallback, always available)
+Two methods look at it:
+  1. Rules: compare it with the limits configured for the pond (always).
+  2. Forecast: compare it with what the pond should read at that hour, from its last
+     day (if USE_ML_MODEL=true and the pond has two days of readings).
 
-Public API:
-  analyze_measurement(data: dict) -> dict
+The forecast adds what the limits do not see. It never lowers what they say, and on
+its own it never calls a reading critical.
 """
 
-import logging
-from typing import Any, Dict, List, Optional
+from dataclasses import dataclass
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from app.core.config import settings
+from app.services import forecast_service
+from app.services.forecast_service import Finding
 
-logger = logging.getLogger("app.services.anomaly_service")
-
-# ── Rules fallback constants ───────────────────────────────────────────────────
+# ── Rules ─────────────────────────────────────────────────────────────────────
 
 RULES_THRESHOLD = 0.4
 RULES_ENGINE    = "rules-fallback"
-RULES_VERSION   = "rules-mvp-v1"
+RULES_VERSION   = "rules-v2"
+FORECAST_ENGINE = "rules+forecast"
 
 # Hardcoded fallback thresholds — used when no effective settings are provided.
 DEFAULT_RULE_THRESHOLDS = {
@@ -37,206 +38,246 @@ DEFAULT_RULE_THRESHOLDS = {
 }
 
 
-def _threshold(thresholds: Dict[str, Any], key: str) -> float:
+@dataclass(frozen=True)
+class Rule:
+    code: str
+    field: str
+    limit: str
+    weight: float      # riesgo minimo por salirse del limite
+    label: str
+    advice: str
+    name: str
+    unit: str = ""
+    span: float = 0.0        # distancia al limite que ya cuenta como riesgo maximo...
+    span_limits: float = 0.0  # ...o esa distancia medida en veces el propio limite
+
+    @property
+    def is_minimum(self) -> bool:
+        return self.limit.endswith("_min")
+
+    def excess(self, value: float, limit: float) -> float:
+        return limit - value if self.is_minimum else value - limit
+
+    def risk(self, value: float, limit: float) -> float:
+        """0 dentro del rango; desde `weight` justo al salirse hasta 1 muy lejos."""
+        excess = self.excess(value, limit)
+        if excess <= 0:
+            return 0.0
+        span = self.span or self.span_limits * limit
+        distance = min(excess / span, 1.0) if span > 0 else 1.0
+        return self.weight + (1 - self.weight) * distance
+
+    def detail(self, value: float, limit: float) -> str:
+        return "{0} en {1:g}{2} ({3} {4:g}{2})".format(
+            self.name, round(value, 3), self.unit, "mínimo" if self.is_minimum else "máximo", limit,
+        )
+
+
+RULES = (
+    Rule("ph_low", "ph", "ph_min", 0.30, "pH bajo",
+         "Verificar acidez del agua y corregir gradualmente.", "pH", span=2.0),
+    Rule("ph_high", "ph", "ph_max", 0.30, "pH alto",
+         "Revisar alcalinidad y evitar cambios bruscos de agua.", "pH", span=2.0),
+    Rule("oxygen_low", "oxygen", "oxygen_min", 0.35, "Oxígeno disuelto bajo",
+         "Activar aireadores y reducir alimentación temporalmente.", "Oxígeno disuelto", " mg/L", span_limits=1.0),
+    Rule("temperature_high", "temperature", "temperature_max", 0.20, "Temperatura alta",
+         "Aumentar monitoreo y revisar exposición solar.", "Temperatura", " °C", span=8.0),
+    Rule("temperature_low", "temperature", "temperature_min", 0.10, "Temperatura baja",
+         "Verificar condiciones ambientales y actividad de los peces.", "Temperatura", " °C", span=10.0),
+    Rule("turbidity_high", "turbidity", "turbidity_max", 0.25, "Turbidez alta",
+         "Revisar sólidos suspendidos, filtros y recambio parcial de agua.", "Turbidez", " NTU", span_limits=2.0),
+    Rule("ammonia_high", "ammonia", "ammonia_max", 0.25, "Amonio elevado",
+         "Suspender alimentación y revisar filtración biológica.", "Amonio", " mg/L", span_limits=2.0),
+    Rule("nitrite_high", "nitrite", "nitrite_max", 0.25, "Nitritos elevados",
+         "Revisar ciclo biológico y calidad del biofiltro.", "Nitritos", " mg/L", span_limits=2.0),
+)
+
+# Una sonda que dejo de medir. Sin aviso, el estanque quedaria sin vigilancia y nadie lo notaria.
+FAILED_RISK = 0.3
+FAILED = {
+    name + "_missing": ("El sensor de {0} no da datos".format(label), "Revisar la sonda y su cable.")
+    for name, label in (
+        ("temperature", "temperatura"), ("ph", "pH"), ("oxygen", "oxígeno"), ("turbidity", "turbidez"),
+    )
+}
+
+# Lo que se muestra por cada codigo guardado con la lectura.
+EXPLANATIONS = {
+    **{rule.code: (rule.label, rule.advice) for rule in RULES}, **forecast_service.TEXTS, **FAILED,
+}
+NORMAL_TEXT = ("Parámetros dentro del rango esperado", "Continuar monitoreo regular.")
+UNKNOWN_TEXT = ("Lectura fuera de los rangos configurados", "Inspeccionar los parámetros del estanque.")
+
+_SEVERITY_RANK = {"normal": 0, "low": 1, "medium": 2, "high": 3, "critical": 3}
+
+
+def severity_rank(severity: Optional[str]) -> int:
+    return _SEVERITY_RANK.get(str(severity or "").lower(), 0)
+
+
+# Como puede terminar una alerta.
+ATTENDED, FALSE_ALARM = "attended", "false_alarm"
+
+
+def split_flags(flags: Optional[str]) -> Tuple[str, ...]:
+    return tuple(code for code in (flags or "").split(",") if code)
+
+
+def join_flags(flags: Optional[str], more: Sequence[str]) -> str:
+    """Los codigos que ya tenia la alerta y los de la lectura nueva, sin repetir."""
+    return ",".join(dict.fromkeys([*split_flags(flags), *more]))
+
+
+def describe_causes(flags: Optional[str]) -> List[Dict[str, str]]:
+    """Todo lo que ha pasado mientras la alerta sigue abierta, no solo lo mas grave.
+
+    `source` dice quien lo vio: los limites del estanque, el pronostico o una sonda sin datos.
+    """
+    causes = []
+    for code in split_flags(flags):
+        text, advice = EXPLANATIONS.get(code, UNKNOWN_TEXT)
+        source = "forecast" if code in forecast_service.TEXTS else "probe" if code in FAILED else "limits"
+        causes.append({"text": text, "advice": advice, "source": source})
+    return causes
+
+
+def _threshold(thresholds: Optional[Dict[str, Any]], key: str) -> float:
     """Read an effective threshold, falling back to the hardcoded default."""
-    if thresholds:
-        value = thresholds.get(key)
-        if value is not None:
-            return float(value)
-    return float(DEFAULT_RULE_THRESHOLDS[key])
+    value = (thresholds or {}).get(key)
+    return float(DEFAULT_RULE_THRESHOLDS[key] if value is None else value)
 
 
-# ── PyTorch engine (lazy singleton) ───────────────────────────────────────────
-
-_pytorch_engine = None
-_pytorch_engine_initialized = False
-
-
-def _get_pytorch_engine():
-    """Lazy-load and cache the PyTorch inference engine."""
-    global _pytorch_engine, _pytorch_engine_initialized
-    if _pytorch_engine_initialized:
-        return _pytorch_engine
-    _pytorch_engine_initialized = True
-
-    if not settings.use_ml_model:
-        logger.debug("USE_ML_MODEL=false – PyTorch engine disabled")
-        return None
-
-    try:
-        import os
-        from app.ml.inference import AnomalyInferenceEngine
-
-        # Resolve artifacts_dir: absolute or relative to the api root
-        artifacts_dir = settings.ml_artifacts_dir
-        if not os.path.isabs(artifacts_dir):
-            api_root = os.path.dirname(os.path.dirname(os.path.dirname(__file__)))
-            artifacts_dir = os.path.join(api_root, artifacts_dir)
-
-        engine = AnomalyInferenceEngine(artifacts_dir=artifacts_dir)
-        if engine.is_available():
-            logger.info("PyTorch autoencoder engine ready – artifacts_dir=%s", artifacts_dir)
-        else:
-            logger.info("PyTorch engine loaded but artifacts unavailable – using rules fallback")
-        _pytorch_engine = engine
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Could not initialize PyTorch engine: %s – using rules fallback", exc)
-        _pytorch_engine = None
-
-    return _pytorch_engine
+def _value(data: Dict[str, Any], field: str) -> Optional[float]:
+    value = data.get(field)
+    return data.get("dissolved_oxygen") if value is None and field == "oxygen" else value
 
 
-# ── Rules engine ──────────────────────────────────────────────────────────────
+def _violations(data: Dict[str, Any], thresholds: Optional[Dict[str, Any]] = None) -> List[Tuple[Rule, float, str]]:
+    """(regla, riesgo, detalle) de lo que esta fuera de rango, lo mas grave primero."""
+    found = []
+    for rule in RULES:
+        value, limit = _value(data, rule.field), _threshold(thresholds, rule.limit)
+        if value is None:
+            continue
+        risk = rule.risk(value, limit)
+        if risk > 0:
+            found.append((rule, risk, rule.detail(value, limit)))
+    return sorted(found, key=lambda item: -item[1])
 
-def _oxygen_value(data: Dict[str, Any]) -> float:
-    oxygen = data.get("oxygen")
-    if oxygen is not None:
-        return float(oxygen)
-    dissolved_oxygen = data.get("dissolved_oxygen")
-    if dissolved_oxygen is not None:
-        return float(dissolved_oxygen)
-    return 0.0
+
+def _explain(flags: List[str]) -> Tuple[List[str], List[str]]:
+    texts = [EXPLANATIONS.get(code, UNKNOWN_TEXT) for code in flags] or [NORMAL_TEXT]
+    return [text for text, _ in texts], list(dict.fromkeys(advice for _, advice in texts))
 
 
-def _analyze_with_rules(data: Dict[str, Any], thresholds: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    messages: List[str] = []
-    recommendations: List[str] = []
-    score = 0.0
-    oxygen = _oxygen_value(data)
+def explain_stored(flags: Optional[str], is_anomaly: bool, values: Dict[str, Any]) -> Tuple[List[str], List[str]]:
+    """Motivos y consejos de una lectura guardada.
 
-    if data["ph"] < _threshold(thresholds, "ph_min"):
-        messages.append("pH bajo")
-        recommendations.append("Verificar acidez del agua y corregir gradualmente.")
-        score += 0.30
-    if data["ph"] > _threshold(thresholds, "ph_max"):
-        messages.append("pH alto")
-        recommendations.append("Revisar alcalinidad y evitar cambios bruscos de agua.")
-        score += 0.30
-    if oxygen < _threshold(thresholds, "oxygen_min"):
-        messages.append("Oxigeno disuelto bajo")
-        recommendations.append("Activar aireadores y reducir alimentacion temporalmente.")
-        score += 0.35
-    if data["temperature"] > _threshold(thresholds, "temperature_max"):
-        messages.append("Temperatura alta")
-        recommendations.append("Aumentar monitoreo y revisar exposicion solar.")
-        score += 0.20
-    if data["temperature"] < _threshold(thresholds, "temperature_min"):
-        messages.append("Temperatura baja")
-        recommendations.append("Verificar condiciones ambientales y actividad de los peces.")
-        score += 0.10
-    if data["turbidity"] > _threshold(thresholds, "turbidity_max"):
-        messages.append("Turbidez alta")
-        recommendations.append("Revisar solidos suspendidos, filtros y recambio parcial de agua.")
-        score += 0.25
-    if data.get("ammonia", 0.0) > _threshold(thresholds, "ammonia_max"):
-        messages.append("Amonio elevado")
-        recommendations.append("Suspender alimentacion y revisar filtracion biologica.")
-        score += 0.25
-    if data.get("nitrite", 0.0) > _threshold(thresholds, "nitrite_max"):
-        messages.append("Nitritos elevados")
-        recommendations.append("Revisar ciclo biologico y calidad del biofiltro.")
-        score += 0.25
+    Las lecturas viejas no guardaron el motivo: se reconstruye con los limites
+    por defecto y, si ninguno lo explica, se dice sin inventar una causa.
+    """
+    if flags is None and is_anomaly:
+        codes = [rule.code for rule, _, _ in _violations(values)]
+        return _explain(codes) if codes else ([UNKNOWN_TEXT[0]], [UNKNOWN_TEXT[1]])
+    return _explain(list(split_flags(flags)))
 
-    score = round(min(score, 1.0), 4)
 
-    if score == 0:
-        severity = "normal"
-        status = "normal"
-        is_anomaly = False
-        messages.append("Parametros dentro del rango esperado")
-        recommendations.append("Continuar monitoreo regular.")
-    elif score < 0.40:
-        severity = "low"
-        status = "warning"
-        is_anomaly = True
-    elif score < 0.75:
-        severity = "medium"
-        status = "warning"
-        is_anomaly = True
+def alert_text(analysis: Dict[str, Any]) -> Tuple[str, str]:
+    """Titulo y mensaje de la alerta: que paso y con que valores."""
+    labels = analysis["messages"]
+    if len(labels) > 2:
+        only_limits = not any(code in forecast_service.TEXTS or code in FAILED for code in analysis.get("flags", []))
+        title = "{0} parámetros fuera de {1}".format(len(labels), "rango" if only_limits else "lo normal")
     else:
-        severity = "high"
-        status = "critical"
-        is_anomaly = True
+        title = " y ".join([labels[0], *(label[0].lower() + label[1:] for label in labels[1:])])
+    return title, ". ".join(analysis.get("details") or labels) + "."
 
+
+# ── Analysis ──────────────────────────────────────────────────────────────────
+
+def _level(score: float, is_anomaly: bool) -> Tuple[str, str]:
+    """(severity, status) for a score."""
+    if not is_anomaly:
+        return "normal", "normal"
+    if score < 0.40:
+        return "low", "warning"
+    if score < 0.75:
+        return "medium", "warning"
+    return "high", "critical"
+
+
+def analyze_measurement(
+    data: Dict[str, Any],
+    thresholds: Optional[Dict[str, Any]] = None,
+    forecast: Optional[List[Finding]] = None,
+    failed: Sequence[str] = (),
+) -> Dict[str, Any]:
+    """
+    Analyze a measurement dict and return the anomaly result.
+
+    ``thresholds`` are the limits configured for the pond; without them the defaults
+    apply. ``forecast`` is what `forecast_service.check` found, or None if it had
+    nothing to compare with. ``failed`` are the parameters whose probe stopped working.
+    A parameter without a value is never compared. Always returns a dict with keys:
+      score, anomaly_score, threshold, is_anomaly, severity, status, flags,
+      messages, details, recommendations, model_version, engine
+    """
+    violations = _violations(data, thresholds)
+    broken = {rule.field for rule, _, _ in violations}
+    # Of a value that already broke its limit, the limit is all there is to say.
+    unusual = [finding for finding in forecast or [] if finding.variable not in broken]
+    unusual += [Finding(name + "_missing", name, FAILED_RISK, FAILED[name + "_missing"][0]) for name in failed]
+
+    score = min(sum(risk for _, risk, _ in violations), 1.0)
+    score = round(max([score, *(finding.risk for finding in unusual)]), 4)
+    flags = [rule.code for rule, _, _ in violations] + [finding.code for finding in unusual]
+    severity, status = _level(score, bool(flags))
+    messages, recommendations = _explain(flags)
+    forecaster = forecast_service.get_forecaster() if forecast is not None else None
     return {
         "score": score,
         "anomaly_score": score,
         "threshold": RULES_THRESHOLD,
-        "is_anomaly": is_anomaly,
+        "is_anomaly": bool(flags),
         "severity": severity,
         "status": status,
+        "flags": flags,
         "messages": messages,
+        "details": [detail for _, _, detail in violations] + [finding.detail for finding in unusual],
         "recommendations": recommendations,
-        "model_version": RULES_VERSION,
-        "engine": RULES_ENGINE,
+        "model_version": forecaster.version if forecaster else RULES_VERSION,
+        "engine": FORECAST_ENGINE if forecaster else RULES_ENGINE,
     }
-
-
-# ── Public API ────────────────────────────────────────────────────────────────
-
-def analyze_measurement(data: Dict[str, Any], thresholds: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """
-    Analyze a measurement dict and return anomaly result.
-
-    Tries PyTorch engine first (if enabled), falls back to rules on any failure.
-    When ``thresholds`` is provided (effective per-pond/global settings) the rules
-    engine uses them; otherwise it falls back to the hardcoded defaults.
-    Always returns a dict with keys:
-      score, anomaly_score, threshold, is_anomaly, severity, status,
-      messages, recommendations, model_version, engine
-    """
-    engine = _get_pytorch_engine()
-
-    if engine is not None and engine.is_available():
-        try:
-            result = engine.predict(data)
-            # Ensure model_version is set in settings for context
-            return result
-        except Exception as exc:  # noqa: BLE001
-            logger.warning(
-                "PyTorch engine predict() failed: %s – falling back to rules", exc
-            )
-
-    return _analyze_with_rules(data, thresholds)
 
 
 def get_engine_status() -> Dict[str, Any]:
     """Return current engine status info for /ml/status endpoint."""
-    engine = _get_pytorch_engine()
-
-    if engine is not None and engine.is_available():
-        meta = engine.metadata()
+    forecaster = forecast_service.get_forecaster()
+    if forecaster:
         return {
-            "engine": "pytorch-autoencoder",
+            "engine": FORECAST_ENGINE,
             "model_available": True,
-            "model_version": meta.get("model_version", "pytorch-ae-v1"),
-            "framework": "PyTorch",
-            "message": "PyTorch autoencoder engine is active.",
+            "model_version": forecaster.version,
+            "framework": "rules + neural network",
+            "message": "Limits of each pond plus a forecast of what it should read.",
         }
-
     return {
-        "engine": "rules-fallback",
+        "engine": RULES_ENGINE,
         "model_available": False,
         "model_version": RULES_VERSION,
         "framework": "rules",
-        "message": (
-            "Rule-based anomaly engine active. "
-            "Set USE_ML_MODEL=true and provide artifacts to enable PyTorch."
-        ),
+        "message": "Limits of each pond. Set USE_ML_MODEL=true to add the forecast.",
     }
 
 
 def get_engine_metadata() -> Dict[str, Any]:
-    """Return model metadata (real if PyTorch, fallback otherwise)."""
-    engine = _get_pytorch_engine()
-
-    if engine is not None and engine.is_available():
-        return engine.metadata()
-
+    """Return what the active engine reads, returns and was trained with."""
+    forecaster = forecast_service.get_forecaster()
+    status = get_engine_status()
     return {
         "model_name": "AquaGuardian Anomaly Engine",
-        "model_version": RULES_VERSION,
-        "framework": "rules",
+        "model_version": status["model_version"],
+        "framework": status["framework"],
         "threshold": RULES_THRESHOLD,
         "features": ["temperature", "ph", "oxygen", "turbidity", "nitrite", "ammonia"],
         "input_features": [
@@ -245,6 +286,8 @@ def get_engine_metadata() -> Dict[str, Any]:
         ],
         "output": [
             "score", "anomaly_score", "threshold", "is_anomaly",
-            "severity", "status", "messages", "recommendations", "model_version",
+            "severity", "status", "flags", "messages", "details", "recommendations",
+            "model_version", "engine",
         ],
+        "forecast": forecast_service.describe(forecaster) if forecaster else None,
     }

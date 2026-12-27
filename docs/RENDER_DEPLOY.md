@@ -1,6 +1,6 @@
 # Render Deploy
 
-AquaGuardian backend is a FastAPI app located at `apps/api`. For the MVP it runs with in-memory demo data and deploys as a Docker Web Service.
+AquaGuardian backend is a FastAPI app located at `apps/api`. It deploys as a Docker Web Service.
 
 ## Steps
 
@@ -19,9 +19,13 @@ AquaGuardian backend is a FastAPI app located at `apps/api`. For the MVP it runs
 ```text
 ENVIRONMENT=production
 APP_NAME=AquaGuardian API
-MODEL_VERSION=rules-mvp-v1
 CORS_ORIGINS=https://TU-FRONTEND.vercel.app,http://localhost:5173
+JWT_SECRET_KEY=<a long random value: without it the API does not start>
+USE_DATABASE=true
+DATABASE_URL=<the Neon connection string>
 ```
+
+The full list is in [DEPLOY.md](DEPLOY.md).
 
 6. Deploy.
 
@@ -30,6 +34,8 @@ Render assigns the `PORT` environment variable automatically. The Dockerfile use
 ```text
 uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}
 ```
+
+Pending migrations are applied before the server starts.
 
 The public backend URL will look similar to:
 

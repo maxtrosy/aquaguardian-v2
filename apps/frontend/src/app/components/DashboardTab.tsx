@@ -1,71 +1,109 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  Activity,
-  TriangleAlert,
-  Droplet,
-  Thermometer,
-  Waves,
-  Gauge,
-} from "lucide-react";
-import { StatusCard } from "./StatusCard";
-import { AIRiskGauge } from "./AIRiskGauge";
-import { SensorCard } from "./SensorCard";
-import { TrendChart } from "./TrendChart";
-import { AIExplanation } from "./AIExplanation";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 
 import {
-  getPondStatus,
   getPondHistory,
-  type StatusResponse,
+  getPondStatus,
   type HistoryRow,
+  type StatusResponse,
 } from "../../services/pondService";
-import { dateToMillis, formatChartTime, formatDateTime } from "../../utils/date";
+import { dateToMillis, formatDateTime, formatRelativeTime } from "../../utils/date";
+import { usePondRanges } from "../../utils/params";
+import { engineLabel, labelOf, toneOf, type Tone } from "../../utils/states";
+import { refreshWhileVisible } from "../../utils/polling";
+import { cx, Empty, Facts, Notice, Panel, Skeleton } from "./kit";
+import { Readings } from "./Readings";
+import { Scale } from "./Scale";
 
-type Measurement = HistoryRow;
-
-function clamp(n: number, min: number, max: number) {
-  return Math.max(min, Math.min(max, n));
-}
+// Primero sale como esta el agua; la grafica llega despues.
+const TrendChart = lazy(() => import("./TrendChart").then((m) => ({ default: m.TrendChart })));
 
 function safeNum(v: unknown, fallback = 0) {
   const n = typeof v === "number" ? v : Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
 
-function pctChange(series: number[]) {
-  if (!series || series.length < 2) return 0;
-  const first = series[0];
-  const last = series[series.length - 1];
-  if (!Number.isFinite(first) || first === 0) return 0;
-  return ((last - first) / first) * 100;
+const VERDICT: Record<Tone, { band: string; text: string }> = {
+  ok: { band: "bg-ok-band text-white", text: "está en rango" },
+  warn: { band: "bg-warn-band text-ink", text: "requiere atención" },
+  crit: { band: "bg-crit text-white", text: "está en estado crítico" },
+  off: { band: "bg-soft text-white", text: "no tiene un estado reciente" },
+};
+
+/** El foco de la pantalla: como esta el agua y que hacer. El color de la franja es el estado. */
+function Verdict({ status }: { status: StatusResponse }) {
+  const tone = toneOf(status.system_state);
+  const verdict = VERDICT[tone];
+  const recommendations = Array.isArray(status.recommendations) ? status.recommendations : [];
+
+  return (
+    <section
+      className={cx("grid gap-x-10 gap-y-5 rounded-panel p-5 md:grid-cols-[5fr_4fr] md:p-6", verdict.band)}
+    >
+      <div>
+        <h3 aria-live="polite" className="text-2xl md:text-3xl">
+          {status.name || status.pond_id} {verdict.text}
+        </h3>
+        {status.alert_reason?.trim() && <p className="mt-2 max-w-prose text-base">{status.alert_reason.trim()}.</p>}
+        <p className="mt-4 text-sm" title={formatDateTime(status.timestamp)}>
+          Última medición: {formatRelativeTime(status.timestamp).toLowerCase()}, {formatDateTime(status.timestamp)}
+        </p>
+      </div>
+      {recommendations.length > 0 && (
+        <div>
+          <h4 className="text-base">Qué hacer</h4>
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-base">
+            {recommendations.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
 }
 
-function toTimeLabel(ts: string) {
-  return formatChartTime(ts);
+function RiskPanel({ status }: { status: StatusResponse }) {
+  const score = safeNum(status.anomaly_score);
+  const threshold = safeNum(status.threshold);
+  const tone: Tone = !status.is_anomaly ? "ok" : toneOf(status.risk_level) === "crit" ? "crit" : "warn";
+
+  return (
+    <Panel title="Análisis de riesgo" hint="Qué tan lejos de lo normal está la última lectura">
+      <p className="text-2xl font-bold text-ink">
+        {score.toFixed(2)} <span className="text-base font-normal text-soft">de 1</span>
+      </p>
+      <Scale
+        value={score}
+        domain={[0, Math.max(1, threshold * 1.5)]}
+        low={null}
+        high={threshold > 0 ? threshold : null}
+        tone={tone}
+        label={`Puntaje ${score.toFixed(2)} de 1, riesgo medio desde ${threshold.toFixed(2)}`}
+      />
+      <div className="mt-2">
+        <Facts
+          items={[
+            { label: "Nivel de riesgo", value: labelOf(status.risk_level) },
+            ...(threshold > 0 ? [{ label: "Pasa a medio desde", value: threshold.toFixed(2) }] : []),
+            { label: "Motor de análisis", value: engineLabel(status.model_version) },
+          ]}
+        />
+      </div>
+    </Panel>
+  );
 }
 
-function humanDateTime(ts: string) {
-  return formatDateTime(ts);
-}
-
-function statusCardTone(value: string | undefined | null) {
-  const v = String(value ?? "").toUpperCase();
-  if (v.includes("CRIT") || v.includes("ALERT")) return "alert" as const;
-  if (v.includes("WARN") || v.includes("RISK") || v.includes("WARM")) return "warning" as const;
-  return "normal" as const;
-}
-
-// ✅ recibe pondId desde el padre
+// recibe pondId desde el padre
 export function DashboardTab({ pondId }: { pondId: string }) {
   const [status, setStatus] = useState<StatusResponse | null>(null);
-  const [history, setHistory] = useState<Measurement[]>([]);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const ranges = usePondRanges(pondId);
   const [errMsg, setErrMsg] = useState<string | null>(null);
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // evita re-renders tontos / peticiones repetidas si timestamp no cambia
   const lastStatusTsRef = useRef<string | null>(null);
-  const reqSeqRef = useRef(0); // ✅ para ignorar respuestas tardías
+  const reqSeqRef = useRef(0); // para ignorar respuestas tardías
   const selectedPondRef = useRef<string>("");
 
   useEffect(() => {
@@ -78,19 +116,17 @@ export function DashboardTab({ pondId }: { pondId: string }) {
     async function load(initial = false) {
       try {
         if (initial) setLoading(true);
-        else setIsRefreshing(true);
-
-        setErrMsg(null);
 
         const s = await getPondStatus(pondId);
 
-        // ✅ si ya no aplica (pond cambió o hubo otra request), ignora
+        // si ya no aplica (pond cambió o hubo otra request), ignora
         if (!alive || mySeq !== reqSeqRef.current || selectedPondRef.current !== pondId) return;
 
         const statusChanged = lastStatusTsRef.current !== s.timestamp;
         lastStatusTsRef.current = s.timestamp;
 
-        setStatus((prev) => (prev?.timestamp === s.timestamp ? prev : s));
+        setStatus(s);
+        setErrMsg(null);
 
         // solo baja history si:
         // - es carga inicial
@@ -102,7 +138,7 @@ export function DashboardTab({ pondId }: { pondId: string }) {
 
           const next = Array.isArray(h) ? h : [];
 
-          // ✅ asegura orden por timestamp asc
+          // asegura orden por timestamp asc
           next.sort(
             (a, b) => dateToMillis(a.timestamp) - dateToMillis(b.timestamp)
           );
@@ -120,12 +156,11 @@ export function DashboardTab({ pondId }: { pondId: string }) {
         const msg =
           e?.response?.data?.detail ||
           e?.message ||
-          "Error consultando el backend";
+          "No se pudo consultar el servidor.";
         setErrMsg(msg);
       } finally {
         if (!alive || mySeq !== reqSeqRef.current) return;
         setLoading(false);
-        setIsRefreshing(false);
       }
     }
 
@@ -137,219 +172,62 @@ export function DashboardTab({ pondId }: { pondId: string }) {
     setLoading(true);
 
     load(true);
-    const t = setInterval(() => load(false), 5000);
+    const stop = refreshWhileVisible(() => load(false));
 
     return () => {
       alive = false;
-      clearInterval(t);
+      stop();
     };
   }, [pondId]);
 
-  const trendData = useMemo(() => {
-    if (!history.length) return [];
-    return history.map((m) => ({
-      time: toTimeLabel(m.timestamp),
-      oxygen: safeNum(m.oxygen, 0),
-      temperature: safeNum(m.temperature, 0),
-      ph: safeNum(m.ph, 0),
-    }));
-  }, [history]);
-
-  const oxygenHistory = useMemo(
-    () => history.map((h) => safeNum(h.oxygen, 0)),
-    [history]
-  );
-  const tempHistory = useMemo(
-    () => history.map((h) => safeNum(h.temperature, 0)),
-    [history]
-  );
-  const phHistory = useMemo(() => history.map((h) => safeNum(h.ph, 0)), [history]);
-  const turbHistory = useMemo(
-    () => history.map((h) => safeNum(h.turbidity, 0)),
-    [history]
-  );
-
-  const latest = useMemo(() => {
-    if (!history.length) return null;
-    const last = history[history.length - 1];
-    return {
-      oxygen: safeNum(last.oxygen, 0),
-      temperature: safeNum(last.temperature, 0),
-      ph: safeNum(last.ph, 0),
-      turbidity: safeNum(last.turbidity, 0),
-      ts: last.timestamp,
-    };
-  }, [history]);
-
-  // UI states
-  if (!pondId) return <div className="text-sm text-gray-600">Selecciona un estanque.</div>;
+  if (!pondId) {
+    return (
+      <Panel flush>
+        <Empty title="No hay un estanque seleccionado" hint="Elige uno en la barra superior para ver sus lecturas. Si aún no tienes, créalo en Estanques." />
+      </Panel>
+    );
+  }
 
   if (loading) {
     return (
-      <div className="text-sm text-gray-600">
-        Cargando datos de <b>{pondId}</b>...
-      </div>
+      <Panel flush>
+        <Skeleton label={`Cargando lecturas de ${pondId}`} rows={6} />
+      </Panel>
     );
   }
 
-  if (errMsg) {
+  if (errMsg && !status) return <Notice tone="error">No se pudieron cargar las lecturas de {pondId}. {errMsg}</Notice>;
+
+  if (!status || !history.length) {
     return (
-      <div className="text-sm text-red-600">
-        ❌ {errMsg} (pond: <b>{pondId}</b>)
-      </div>
+      <Panel flush>
+        <Empty
+          title={`${status?.name || pondId} todavía no tiene mediciones`}
+          hint="Cuando un dispositivo envíe la primera lectura aparecerá aquí."
+        />
+      </Panel>
     );
   }
-
-  if (!status) {
-    return (
-      <div className="text-sm text-gray-700">
-        ❌ No hay status del backend para <b>{pondId}</b>.
-      </div>
-    );
-  }
-
-  if (!latest || !trendData.length) {
-    return (
-      <div className="text-sm text-gray-700">
-        ❌ No hay historial para <b>{pondId}</b>. Envía datos con <code>POST /data</code>.
-      </div>
-    );
-  }
-
-  // ✅ Explicación real desde backend (/status)
-  const explanation =
-    (status.alert_reason && status.alert_reason.trim()) ||
-    (Array.isArray(status.recommendations) && status.recommendations.length
-      ? status.recommendations.join(" • ")
-      : `Estado: ${status.system_state}. Riesgo: ${status.risk_level}. Severidad: ${status.severity}.`);
-
-  // ✅ números seguros para AIExplanation (evita NaN / undefined)
-  const anomalyScore = safeNum(status.anomaly_score, 0);
-  const threshold = safeNum(status.threshold, 0);
-  const anomalyDetected = Boolean(status.is_anomaly);
-
-  // ✅ confianza 0-100
-  const confidencePct = clamp(Math.round(safeNum(status.risk_confidence, 0) * 100), 0, 100);
-
-  // ✅ estatus sensores con umbrales razonables (ajústalos a tu modelo/tilapia)
-  const oxygenStatus = latest.oxygen < 3 ? "critical" : latest.oxygen < 4.5 ? "warning" : "normal";
-  const phStatus = latest.ph < 6.5 || latest.ph > 8.5 ? "warning" : "normal";
-  const tempStatus = latest.temperature < 24 || latest.temperature > 32 ? "warning" : "normal";
-  const turbStatus = latest.turbidity > 35 ? "warning" : "normal";
 
   return (
-    <div className="space-y-6">
-      {/* Header mini: última actualización */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="text-sm text-gray-600">
-          Última actualización: <b>{humanDateTime(status.timestamp)}</b>
-        </div>
-        <div className="text-xs text-gray-500">
-          {isRefreshing ? "Actualizando…" : "En vivo"}
-        </div>
+    <div className="space-y-5">
+      {errMsg && <Notice tone="error">No se pudo actualizar. Se muestran las últimas lecturas recibidas. {errMsg}</Notice>}
+      <Verdict status={status} />
+      <Panel title="Lecturas" flush>
+        <Readings rows={history} ranges={ranges} />
+      </Panel>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start">
+        <Suspense
+          fallback={
+            <Panel title="Evolución" flush>
+              <Skeleton label="Cargando evolución" rows={6} />
+            </Panel>
+          }
+        >
+          <TrendChart pondId={pondId} ranges={ranges} />
+        </Suspense>
+        <RiskPanel status={status} />
       </div>
-
-      {/* Status Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatusCard
-          title="System State"
-          value={status.system_state}
-          status={statusCardTone(status.system_state)}
-          icon={Activity}
-        />
-        <StatusCard
-          title="Risk Level"
-          value={status.risk_level}
-          status={statusCardTone(status.risk_level)}
-          icon={TriangleAlert}
-        />
-        <StatusCard
-          title="Alert Level"
-          value={status.alert_level}
-          status={statusCardTone(status.alert_level)}
-          icon={TriangleAlert}
-        />
-        <StatusCard
-          title="Severity"
-          value={status.severity}
-          status={statusCardTone(status.severity)}
-          icon={Gauge}
-        />
-      </div>
-
-      {/* Risk + AI explanation */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 lg:gap-6">
-        <div className="lg:col-span-2">
-          <AIRiskGauge
-            riskValue={safeNum(status.risk_value, 0)}
-            riskLevel={status.risk_level}
-            confidence={confidencePct}
-          />
-        </div>
-
-        <div className="lg:col-span-1">
-          <AIExplanation
-            explanation={explanation}
-            anomalyScore={anomalyScore}
-            threshold={threshold}
-            anomalyDetected={anomalyDetected}
-          />
-        </div>
-      </div>
-
-      {/* Sensors */}
-      <div>
-        <h3 className="text-lg text-gray-900 mb-4 flex items-center gap-2">
-          <div className="w-1 h-6 bg-[#3FA9F5] rounded-full" />
-          Sensores Principales
-        </h3>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <SensorCard
-            title="Oxígeno Disuelto"
-            value={latest.oxygen}
-            unit="mg/L"
-            icon={Droplet}
-            status={oxygenStatus}
-            change={pctChange(oxygenHistory)}
-            historicalData={oxygenHistory}
-          />
-
-          <SensorCard
-            title="pH"
-            value={latest.ph}
-            unit=""
-            icon={Activity}
-            status={phStatus}
-            change={pctChange(phHistory)}
-            historicalData={phHistory}
-          />
-
-          <SensorCard
-            title="Temperatura"
-            value={latest.temperature}
-            unit="°C"
-            icon={Thermometer}
-            status={tempStatus}
-            change={pctChange(tempHistory)}
-            historicalData={tempHistory}
-          />
-
-          <SensorCard
-            title="Turbidez"
-            value={latest.turbidity}
-            unit="NTU"
-            icon={Waves}
-            status={turbStatus}
-            change={pctChange(turbHistory)}
-            historicalData={turbHistory}
-          />
-        </div>
-      </div>
-
-      {/* Trend */}
-      <TrendChart data={trendData} />
     </div>
   );
 }
-

@@ -1,0 +1,7 @@
+# Only to train and evaluate the model. The API runs it without any of this.
+torch
+numpy
+# Only for the first model (ml/autoencoder):
+pandas
+scikit-learn
+joblib

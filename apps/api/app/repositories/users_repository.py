@@ -1,23 +1,10 @@
-from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password, verify_password
+from app.core import clock
+from app.core.security import hash_password, unusable_password
 from app.models.user import User
-
-
-DEMO_PASSWORDS = {
-    "admin@aquaguardian.com": "aquaguardian123",
-    "finca@aquaguardian.com": "finca12345",
-    "tecnico@aquaguardian.com": "tecnico123",
-}
-
-DEMO_USERS = [
-    {"id": "dev-admin",    "email": "admin@aquaguardian.com", "name": "AquaGuardian Admin", "role": "admin"},
-    {"id": "user-finca",   "email": "finca@aquaguardian.com", "name": "Finca Demo",         "role": "owner"},
-    {"id": "user-tecnico", "email": "tecnico@aquaguardian.com", "name": "Técnico Demo",     "role": "technician"},
-]
 
 
 def public_user(user: User) -> dict:
@@ -27,10 +14,10 @@ def public_user(user: User) -> dict:
         "email": user.email,
         "role": user.role,
         "is_active": user.is_active,
-        "invite_status": getattr(user, "invite_status", "active"),
-        "last_login_at": user.last_login_at.isoformat() if getattr(user, "last_login_at", None) else None,
-        "created_at": user.created_at.isoformat() if getattr(user, "created_at", None) else None,
-        "updated_at": user.updated_at.isoformat() if getattr(user, "updated_at", None) else None,
+        "invite_status": user.invite_status,
+        "last_login_at": clock.iso(user.last_login_at),
+        "created_at": clock.iso(user.created_at),
+        "updated_at": clock.iso(user.updated_at),
     }
 
 
@@ -47,106 +34,57 @@ def list_users(db: Session) -> List[User]:
 
 
 def count_active_admins(db: Session) -> int:
-    return db.query(User).filter(User.role == "admin", User.is_active == True).count()  # noqa: E712
+    return db.query(User).filter(User.role == "admin", User.is_active.is_(True)).count()
 
 
-def create_user(
-    db: Session,
-    user_id: str,
-    email: str,
-    name: str,
-    role: str,
-    password: str,
-) -> User:
-    now = datetime.utcnow()
-    user = User(
-        id=user_id,
-        email=email,
-        name=name,
-        role=role,
-        password_hash=hash_password(password),
-        is_active=True,
-        invite_status="active",
-        created_at=now,
-        updated_at=now,
-    )
+def _add(db: Session, user_id: str, email: str, name: str, role: str, **state: Any) -> User:
+    now = clock.utc_now()
+    user = User(id=user_id, email=email, name=name, role=role, created_at=now, updated_at=now, **state)
     db.add(user)
-    db.commit()
-    db.refresh(user)
+    db.flush()
     return user
+
+
+def create_user(db: Session, user_id: str, email: str, name: str, role: str, password: str) -> User:
+    return _add(
+        db, user_id, email, name, role,
+        password_hash=hash_password(password), is_active=True, invite_status="active",
+    )
 
 
 def create_invited_user(db: Session, user_id: str, email: str, name: str, role: str) -> User:
-    now = datetime.utcnow()
-    user = User(
-        id=user_id,
-        email=email,
-        name=name,
-        role=role,
-        password_hash=hash_password("pending-invite"),
-        is_active=False,
-        invite_status="pending_invite",
-        created_at=now,
-        updated_at=now,
+    """La cuenta existe, pero ninguna contrasena la abre hasta aceptar la invitacion."""
+    return _add(
+        db, user_id, email, name, role,
+        password_hash=unusable_password(), is_active=False, invite_status="pending_invite",
     )
-    db.add(user)
-    db.commit()
-    db.refresh(user)
-    return user
 
 
 def update_user(db: Session, user: User, data: Dict[str, Any]) -> User:
-    for field in ("email", "name", "role", "invite_status"):
-        if field in data and data[field] is not None:
+    for field in ("email", "name", "role"):
+        if data.get(field) is not None:
             setattr(user, field, data[field])
-    user.updated_at = datetime.utcnow()
-    db.commit()
-    db.refresh(user)
+    user.updated_at = clock.utc_now()
+    db.flush()
     return user
 
 
-def set_active(db: Session, user: User, is_active: bool, invite_status: Optional[str] = None) -> User:
+def set_state(db: Session, user: User, is_active: bool, invite_status: str) -> User:
     user.is_active = is_active
-    if invite_status:
-        user.invite_status = invite_status
-    user.updated_at = datetime.utcnow()
-    db.commit()
-    db.refresh(user)
+    user.invite_status = invite_status
+    user.updated_at = clock.utc_now()
+    db.flush()
     return user
 
 
-def set_password(db: Session, user: User, password: str, invite_status: str = "active") -> User:
+def set_password(db: Session, user: User, password: str) -> User:
+    """Cambia la contrasena y cierra las sesiones anteriores. No activa la cuenta."""
     user.password_hash = hash_password(password)
-    user.is_active = True
-    user.invite_status = invite_status
-    user.updated_at = datetime.utcnow()
-    db.commit()
-    db.refresh(user)
+    user.password_changed_at = user.updated_at = clock.utc_now()
+    db.flush()
     return user
 
 
 def record_login(db: Session, user: User) -> None:
-    user.last_login_at = datetime.utcnow()
-    db.commit()
-
-
-def seed_demo_users(db: Session) -> None:
-    """Seed demo users with bcrypt hashes. Upgrades plain: hashes if found."""
-    for item in DEMO_USERS:
-        existing = get_user_by_email(db, item["email"])
-        pw = DEMO_PASSWORDS[item["email"]]
-        if existing:
-            # Upgrade legacy plain: hash to bcrypt
-            if existing.password_hash.startswith("plain:"):
-                existing.password_hash = hash_password(pw)
-                existing.updated_at = datetime.utcnow()
-                db.commit()
-            continue
-        create_user(
-            db,
-            user_id=item["id"],
-            email=item["email"],
-            name=item["name"],
-            role=item["role"],
-            password=pw,
-        )
+    user.last_login_at = clock.utc_now()
+    db.flush()

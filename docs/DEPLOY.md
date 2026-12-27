@@ -48,7 +48,6 @@ Create a Render Docker Web Service:
 ```text
 ENVIRONMENT=production
 APP_NAME=AquaGuardian API
-MODEL_VERSION=rules-mvp-v1
 CORS_ORIGINS=https://aquaguardian-v2.vercel.app,http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174,http://localhost:3000
 USE_DATABASE=true
 DATABASE_URL=postgresql://user:password@host.neon.tech/aquaguardian?sslmode=require
@@ -57,6 +56,9 @@ JWT_SECRET_KEY=<generate with: python -c "import secrets; print(secrets.token_ur
 JWT_ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=120
 ALLOW_DEMO_LOGIN=false
+ALLOW_SELF_REGISTRATION=false
+CLIENT_IP_HEADER=CF-Connecting-IP
+DEVICE_OFFLINE_AFTER_MINUTES=120
 FRONTEND_URL=https://aquaguardian-v2.vercel.app
 EMAIL_PROVIDER=resend
 RESEND_API_KEY=
@@ -77,6 +79,9 @@ EMAIL_FROM=
 Never commit `JWT_SECRET_KEY` to the repository. Set it only in Render's environment variables dashboard.
 The API fails at startup in production if `JWT_SECRET_KEY` is empty or a known placeholder like `change-me-in-production`, `dev-secret` or `secret`.
 Set `ALLOW_DEMO_LOGIN=false` in production so legacy demo tokens such as `dev-token-dev-admin` are not accepted.
+`ALLOW_SELF_REGISTRATION=true` lets anyone create an `owner` account from the sign-up screen. In production it is closed by default.
+`CLIENT_IP_HEADER` names the header with the caller's real IP, used to limit login attempts. The default fits Render, which receives traffic through Cloudflare. Behind another proxy, use a header the client cannot forge.
+`DEVICE_OFFLINE_AFTER_MINUTES` is how long a sensor can stay silent before it shows as offline.
 Configure email variables before using admin invitations or password resets in production. For Resend, `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` and `RESEND_EMAIL_FROM` are required.
 
 Never commit `DATABASE_URL` to the repository. Set it only in Render's environment variables dashboard.
@@ -126,6 +131,25 @@ curl https://aquaguardian-api-cz91.onrender.com/ml/status
 # Check Alembic logs in Render dashboard:
 # [migrations] Alembic upgrade head completed successfully.
 ```
+
+## Going back to the previous version
+
+The version before migration `0006` cannot start on a migrated database: Alembic does not find the
+revision and the server never comes up. Its dependencies were not pinned either, so building that commit
+again installs newer libraries that it does not support. To go back:
+
+1. With `DATABASE_URL` pointing to Neon, and from the current code, undo the two migrations:
+
+   ```bash
+   cd apps/api
+   alembic downgrade 0005_add_admin_user_management
+   ```
+
+   Readings saved with a parameter that was not measured get a 0 there. If that matters, restore the
+   backup instead (a Neon branch made before the deploy, or `pg_dump -Fc`).
+2. Right after, in Render, use **Rollback** on the last good deploy. It reuses the image that was already
+   built. Do not redeploy the old commit. Turn off Auto-Deploy so the newer version does not come back.
+3. In Vercel, use **Instant Rollback** on the previous deployment.
 
 ### First-time seed (run once manually)
 

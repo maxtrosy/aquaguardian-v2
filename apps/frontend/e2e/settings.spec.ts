@@ -16,7 +16,8 @@ test("configuracion: guardar pH maximo persiste tras recargar", async ({ page })
   async function openSettings() {
     await nav.getByRole("button", { name: /configuraci/i }).click();
     await expect(page.getByRole("heading", { level: 2, name: "Configuración" })).toBeVisible();
-    await expect(page.getByTestId("save-settings")).toBeVisible();
+    // Se puede editar cuando ya llegaron los valores guardados.
+    await expect(page.getByTestId("save-settings")).toBeEnabled();
   }
 
   await openSettings();

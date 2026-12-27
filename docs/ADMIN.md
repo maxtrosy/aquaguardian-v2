@@ -24,6 +24,7 @@ GET    /admin/audit
 ## Auth Flows
 
 ```text
+POST /auth/register
 POST /auth/accept-invite
 POST /auth/forgot-password
 POST /auth/reset-password
@@ -32,6 +33,24 @@ POST /auth/change-password
 
 Admin-created users start with `is_active=false` and `invite_status=pending_invite`.
 The system sends an invitation link. It never emails plaintext passwords.
+If the email cannot be sent, nothing is saved and the endpoint answers 503.
+
+`POST /auth/register` creates an `owner` account. It is closed in production unless
+`ALLOW_SELF_REGISTRATION=true`.
+
+Changing or resetting a password, or deactivating an account, closes its open sessions at once.
+
+## Account States
+
+| `invite_status` | Can sign in | How it changes |
+|---|---|---|
+| `pending_invite` | No | The person accepts the invitation. An admin can resend it, not skip it |
+| `active` | Yes | Deactivate, delete or force a password reset |
+| `password_reset_required` | Yes, with the old password | The person sets a new password from the emailed link. To cut access right away, deactivate the account |
+| `disabled`, `deleted` | No | Activate. An account that never accepted its invitation goes back to `pending_invite` |
+
+`PATCH /admin/users/{user_id}` changes the name, email and role. The state only changes through its own
+endpoints, and the last active admin cannot be demoted, deactivated or deleted.
 
 ## Roles
 

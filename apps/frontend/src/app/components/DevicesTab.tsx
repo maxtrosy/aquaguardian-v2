@@ -1,301 +1,285 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
-import { Cpu, Battery, Wifi, WifiOff, MapPin, Calendar } from "lucide-react";
+import { BatteryFull, BatteryLow, BatteryMedium, BatteryWarning, KeyRound, Pencil, Plus, Trash2, Wifi, WifiOff } from "lucide-react";
 
-// 👇 viene del mismo servicio donde ya pegaste Edge + Ponds
 import {
-  getEdgeDevices,
+  createDeviceKey,
+  deleteDevice,
   getEdgeDevice,
-  type EdgeDeviceListItem,
+  getEdgeDevices,
+  getPonds,
+  revokeDeviceKey,
+  type DeviceWithKey,
   type EdgeDeviceDetail,
+  type EdgeDeviceListItem,
 } from "../../services/pondService";
-import { formatDateTime } from "../../utils/date";
+import { getAuthUser } from "../../services/authService";
+import { formatDate, formatDateTime, formatRelativeTime } from "../../utils/date";
+import { canManageDevices } from "../../utils/permissions";
+import { labelOf } from "../../utils/states";
+import { refreshWhileVisible } from "../../utils/polling";
+import { DeviceForm, DeviceKeyModal } from "./DeviceForms";
+import { Button, cx, Empty, Facts, Notice, Panel, Skeleton, Tag } from "./kit";
 
-function formatDate(ts?: string | null) {
-  return formatDateTime(ts);
+/** Un nodo conectado por cable no tiene bateria: reporta el voltaje que le llega. */
+function Power({ percent, voltage }: { percent?: number | null; voltage?: number | null }) {
+  if (typeof percent !== "number") {
+    return (
+      <span className="whitespace-nowrap text-sm text-soft">
+        {typeof voltage === "number" ? `Alimentación ${voltage.toFixed(1)} V` : "Sin dato de batería"}
+      </span>
+    );
+  }
+  const Icon = percent > 70 ? BatteryFull : percent > 30 ? BatteryMedium : percent > 15 ? BatteryLow : BatteryWarning;
+  return (
+    <span
+      className={cx(
+        "inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold",
+        percent > 30 ? "text-ink" : percent > 15 ? "text-warn" : "text-crit"
+      )}
+    >
+      <Icon className="h-5 w-5" aria-hidden="true" />
+      Batería {percent}%
+    </span>
+  );
 }
 
-function formatAIFromDevice(d?: EdgeDeviceDetail | null) {
-  if (!d) return "—";
-  const st = d.ai_system_state ?? "—";
-  const rl = d.ai_risk_level ?? "—";
-  const rv =
-    typeof d.ai_risk_value === "number" ? d.ai_risk_value.toFixed(2) : "—";
-  return `${st} - ${rl} (${rv})`;
+/** Umbrales habituales de LoRa: el receptor pierde paquetes cerca de los -120 dBm. */
+function signalText(dbm?: number | null) {
+  if (typeof dbm !== "number") return "Sin dato";
+  return `${dbm} dBm, ${dbm >= -100 ? "buena" : dbm >= -115 ? "regular" : "débil"}`;
+}
+
+function analysisText(device?: EdgeDeviceDetail | null) {
+  if (!device?.ai_system_state) return "Sin dato";
+  const value = typeof device.ai_risk_value === "number" ? `, riesgo ${device.ai_risk_value.toFixed(2)}` : "";
+  return `${labelOf(device.ai_system_state)}${value}`;
 }
 
 export function DevicesTab() {
-  const [devices, setDevices] = useState<EdgeDeviceListItem[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string | null>(null);
-  const [selectedDetail, setSelectedDetail] = useState<EdgeDeviceDetail | null>(
-    null
-  );
+  const [devices, setDevices] = useState<EdgeDeviceListItem[] | null>(null);
+  const [pondNames, setPondNames] = useState<Record<string, string>>({});
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<EdgeDeviceDetail | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [form, setForm] = useState<{ device: EdgeDeviceListItem | null } | null>(null);
+  const [created, setCreated] = useState<DeviceWithKey | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [actionErr, setActionErr] = useState<string | null>(null);
+  const canManage = canManageDevices(getAuthUser());
 
-  const getBatteryColor = (battery: number) => {
-    if (battery > 70) return "#2ECC71";
-    if (battery > 30) return "#F1C40F";
-    return "#E74C3C";
-  };
+  useEffect(() => {
+    // Sin los nombres se muestra el codigo del estanque: no hace falta avisar.
+    getPonds()
+      .then((ponds) => setPondNames(Object.fromEntries(ponds.map((pond) => [pond.pond_id, pond.name || pond.pond_id]))))
+      .catch(() => undefined);
+  }, []);
 
-  const selectedListItem = useMemo(() => {
-    if (!selectedDeviceId) return null;
-    return devices.find((d) => d.device_id === selectedDeviceId) ?? null;
-  }, [devices, selectedDeviceId]);
-
-  // 1) Polling lista de dispositivos (GET /edge/devices)
+  // Lista (GET /edge/devices)
   useEffect(() => {
     let alive = true;
 
-    async function refreshList() {
+    async function refresh() {
       try {
         const list = await getEdgeDevices();
         if (!alive) return;
-
         const safe = Array.isArray(list) ? list : [];
         setDevices(safe);
-
-        // auto-seleccionar si no hay seleccionado
-        if (!selectedDeviceId && safe.length > 0) {
-          setSelectedDeviceId(safe[0].device_id);
-          return;
-        }
-
-        // si el seleccionado ya no existe, cae al primero
-        if (
-          selectedDeviceId &&
-          safe.length > 0 &&
-          !safe.some((x) => x.device_id === selectedDeviceId)
-        ) {
-          setSelectedDeviceId(safe[0].device_id);
-        }
-      } catch {
+        setErrMsg(null);
+        setSelectedId((prev) => (prev && safe.some((d) => d.device_id === prev) ? prev : safe[0]?.device_id ?? null));
+      } catch (e: any) {
         if (!alive) return;
-        setDevices([]);
+        setErrMsg(e?.response?.data?.detail || e?.message || "Error consultando dispositivos");
       }
     }
 
-    refreshList();
-    const t = setInterval(refreshList, 5000);
-
+    refresh();
+    const stop = refreshWhileVisible(refresh);
     return () => {
       alive = false;
-      clearInterval(t);
+      stop();
     };
-  }, [selectedDeviceId]);
+  }, [refreshKey]);
 
-  // 2) Cargar detalle del dispositivo seleccionado (GET /edge/devices/{id})
+  // Detalle del seleccionado (GET /edge/devices/{id})
   useEffect(() => {
-    if (!selectedDeviceId) {
-      setSelectedDetail(null);
-      return;
-    }
-
+    setDetail(null);
+    if (!selectedId) return;
     let alive = true;
 
-    async function refreshDetail() {
+    async function refresh() {
       try {
-        const d = await getEdgeDevice(selectedDeviceId);
-        if (!alive) return;
-        setSelectedDetail(d);
+        const data = await getEdgeDevice(selectedId!);
+        if (alive) setDetail(data);
       } catch {
-        if (!alive) return;
-        setSelectedDetail(null);
+        if (alive) setDetail(null);
       }
     }
 
-    refreshDetail();
-    const t = setInterval(refreshDetail, 5000);
-
+    refresh();
+    const stop = refreshWhileVisible(refresh);
     return () => {
       alive = false;
-      clearInterval(t);
+      stop();
     };
-  }, [selectedDeviceId]);
+  }, [selectedId, refreshKey]);
+
+  const act = async (action: () => Promise<unknown>) => {
+    try {
+      setBusy(true);
+      setActionErr(null);
+      await action();
+      setRefreshKey((k) => k + 1);
+    } catch (e: any) {
+      setActionErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const newKey = (device: EdgeDeviceListItem) => {
+    if (device.has_key && !window.confirm(`¿Crear otra clave para "${device.name}"? La que usa ahora dejará de funcionar.`)) return;
+    void act(async () => setCreated(await createDeviceKey(device.device_id)));
+  };
+  const removeKey = (device: EdgeDeviceListItem) => {
+    if (!window.confirm(`¿Quitar la clave de "${device.name}"? No podrá enviar lecturas hasta que le crees otra.`)) return;
+    void act(() => revokeDeviceKey(device.device_id));
+  };
+  const remove = (device: EdgeDeviceListItem) => {
+    if (!window.confirm(`¿Eliminar el sensor "${device.name}"? Sus lecturas se conservan.`)) return;
+    void act(() => deleteDevice(device.device_id));
+  };
+
+  const selected = useMemo(() => devices?.find((d) => d.device_id === selectedId) ?? null, [devices, selectedId]);
+
+  const facts = selected && (
+    <div>
+      <Facts
+        items={[
+          { label: "ID", value: selected.device_id },
+          { label: "Estanque", value: pondNames[selected.pond_id] ?? selected.pond_id },
+          {
+            label: "Última lectura",
+            value: selected.last_seen ? `${formatRelativeTime(selected.last_seen)}, ${formatDateTime(selected.last_seen)}` : "Todavía ninguna",
+          },
+          { label: "Señal de radio", value: signalText(selected.signal_dbm) },
+          ...(selected.voltage != null ? [{ label: "Voltaje", value: `${selected.voltage.toFixed(1)} V` }] : []),
+          ...(detail?.ai_system_state ? [{ label: "Análisis del estanque", value: analysisText(detail) }] : []),
+          ...(detail?.location ? [{ label: "Ubicación", value: detail.location }] : []),
+          ...(detail?.hardware ? [{ label: "Hardware", value: detail.hardware }] : []),
+          ...(detail?.firmware ? [{ label: "Firmware", value: detail.firmware }] : []),
+          {
+            label: "Clave",
+            value: selected.has_key ? `Termina en ${selected.key_hint}, del ${formatDate(selected.key_created_at)}` : "Sin clave: no puede enviar",
+          },
+        ]}
+      />
+      {canManage && (
+        <div className="grid grid-cols-2 gap-2 border-t border-line pt-4 sm:max-lg:flex">
+          <Button icon={KeyRound} disabled={busy} onClick={() => newKey(selected)}>
+            {selected.has_key ? "Nueva clave" : "Crear clave"}
+          </Button>
+          <Button icon={Pencil} disabled={busy} onClick={() => setForm({ device: selected })}>
+            Editar
+          </Button>
+          {selected.has_key && (
+            <Button disabled={busy} onClick={() => removeKey(selected)}>
+              Quitar clave
+            </Button>
+          )}
+          <Button variant="danger" icon={Trash2} disabled={busy} onClick={() => remove(selected)}>
+            Eliminar
+          </Button>
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* LISTA */}
-      <div className="lg:col-span-2 space-y-3">
-        <h3 className="text-lg text-gray-900 mb-4 flex items-center gap-2">
-          <div className="w-1 h-6 bg-[#3FA9F5] rounded-full"></div>
-          Dispositivos Edge
-        </h3>
-
-        {devices.length === 0 ? (
-          <div className="bg-white rounded-xl p-8 shadow-sm border border-gray-200 text-center">
-            <Cpu className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-            <p className="text-gray-600">No hay dispositivos registrados.</p>
-            <p className="text-xs text-gray-500 mt-1">
-              (Revisa que existan filas en <span className="font-mono">edge_devices</span>)
-            </p>
-          </div>
-        ) : (
-          devices.map((device, index) => {
-            const isSelected = selectedDeviceId === device.device_id;
-            const battery = typeof device.battery_percent === "number" ? device.battery_percent : -1;
-
-            return (
-              <motion.div
-                key={device.device_id}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.05 }}
-                onClick={() => setSelectedDeviceId(device.device_id)}
-                className={`bg-white rounded-xl p-4 shadow-sm border-2 cursor-pointer transition-all ${
-                  isSelected
-                    ? "border-[#3FA9F5] ring-4 ring-[#3FA9F5]/10"
-                    : "border-gray-200 hover:border-gray-300"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-4">
-                    <div className="bg-gradient-to-br from-[#3FA9F5] to-[#0B2A4A] p-3 rounded-xl">
-                      <Cpu className="w-6 h-6 text-white" />
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <h4 className="text-gray-900">{device.name}</h4>
-
-                        <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                          {device.device_id}
-                        </span>
-
-                        <span className="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded">
-                          pond: {device.pond_id ?? "—"}
-                        </span>
-                      </div>
-
-                      <p className="text-sm text-gray-600">{device.device_kind}</p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-4">
-                    {/* Battery */}
-                    <div className="flex items-center gap-2">
-                      <Battery
-                        className="w-5 h-5"
-                        style={{
-                          color:
-                            battery >= 0 ? getBatteryColor(battery) : "#9CA3AF",
-                        }}
-                      />
-                      <span
-                        className="text-sm"
-                        style={{
-                          color:
-                            battery >= 0 ? getBatteryColor(battery) : "#6B7280",
-                        }}
-                      >
-                        {battery >= 0 ? `${battery}%` : "—"}
-                      </span>
-                    </div>
-
-                    {/* Online */}
-                    <div className="flex items-center gap-2">
-                      {device.is_online ? (
-                        <>
-                          <Wifi className="w-5 h-5 text-[#2ECC71]" />
-                          <span className="text-sm text-[#2ECC71]">Online</span>
-                        </>
-                      ) : (
-                        <>
-                          <WifiOff className="w-5 h-5 text-[#E74C3C]" />
-                          <span className="text-sm text-[#E74C3C]">Offline</span>
-                        </>
+    <div className="space-y-4">
+      {canManage && (
+        <div className="flex justify-end">
+          <Button variant="primary" icon={Plus} onClick={() => setForm({ device: null })} className="w-full sm:w-auto">
+            Registrar sensor
+          </Button>
+        </div>
+      )}
+      {errMsg && <Notice tone="error">No se pudieron cargar los dispositivos. {errMsg}</Notice>}
+      {actionErr && (
+        <Notice tone="error" onClose={() => setActionErr(null)}>
+          {actionErr}
+        </Notice>
+      )}
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <Panel flush>
+          {devices === null ? (
+            !errMsg && <Skeleton label="Cargando dispositivos" rows={3} />
+          ) : devices.length === 0 ? (
+            <Empty
+              title="No hay dispositivos registrados"
+              hint={
+                canManage
+                  ? "Registra el primero para darle su clave. Con ella el gateway envía sus lecturas."
+                  : "Aquí verás la batería y la conexión de cada sensor."
+              }
+            />
+          ) : (
+            <ul className="divide-y divide-line">
+              {devices.map((device) => {
+                const isSelected = device.device_id === selectedId;
+                return (
+                  <li key={device.device_id} className={cx(isSelected && "bg-action-tint")}>
+                    <button
+                      type="button"
+                      aria-expanded={isSelected}
+                      onClick={() => setSelectedId(device.device_id)}
+                      className={cx(
+                        "grid w-full grid-cols-[1fr_auto] items-center gap-x-5 gap-y-2 px-4 py-3.5 text-left transition-colors sm:grid-cols-[minmax(0,1fr)_auto_8.5rem] md:px-5",
+                        !isSelected && "hover:bg-ground"
                       )}
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            );
-          })
+                    >
+                      <span className="col-span-2 min-w-0 sm:col-span-1">
+                        <span className="block font-semibold text-ink">{device.name}</span>
+                        <span className="block text-sm text-soft">
+                          {pondNames[device.pond_id] ?? device.pond_id}
+                        </span>
+                      </span>
+                      <Power percent={device.battery_percent} voltage={device.voltage} />
+                      {device.last_seen ? (
+                        <Tag tone={device.is_online ? "ok" : "crit"} icon={device.is_online ? Wifi : WifiOff}>
+                          {device.is_online ? "En línea" : "Sin conexión"}
+                        </Tag>
+                      ) : (
+                        <Tag tone="off">Sin lecturas</Tag>
+                      )}
+                    </button>
+                    {isSelected && <div className="border-t border-line bg-panel px-4 pb-4 pt-2 lg:hidden">{facts}</div>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Panel>
+
+        {selected && (
+          <aside className="hidden lg:sticky lg:top-20 lg:block">
+            <Panel title={selected.name}>{facts}</Panel>
+          </aside>
         )}
       </div>
 
-      {/* DETALLE */}
-      <div className="lg:col-span-1">
-        {selectedDeviceId ? (
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="bg-white rounded-xl p-6 shadow-lg border border-gray-200 sticky top-20"
-          >
-            <h3 className="text-lg text-gray-900 mb-6">Detalle del Dispositivo</h3>
-
-            <div className="space-y-4">
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">
-                  ID del Dispositivo
-                </p>
-                <p className="text-gray-900 font-mono">{selectedDeviceId}</p>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">Hardware</p>
-                <p className="text-gray-900">
-                  {selectedDetail?.hardware ?? "—"}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">Firmware</p>
-                <p className="text-gray-900">
-                  {selectedDetail?.firmware ?? "—"}
-                </p>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">Ubicación</p>
-                <div className="flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[#3FA9F5]" />
-                  <p className="text-gray-900">
-                    {selectedDetail?.location ?? "—"}
-                  </p>
-                </div>
-              </div>
-
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">
-                  Última Sincronización
-                </p>
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-[#3FA9F5]" />
-                  <p className="text-gray-900">
-                    {formatDate(selectedDetail?.last_sync_at)}
-                  </p>
-                </div>
-              </div>
-
-              {/* (opcional) pond */}
-              <div>
-                <p className="text-xs text-gray-500 uppercase mb-1">Pond</p>
-                <p className="text-gray-900">
-                  {selectedDetail?.pond_id ?? selectedListItem?.pond_id ?? "—"}
-                </p>
-              </div>
-
-              <div className="pt-4 border-t border-gray-200">
-                <h4 className="text-sm text-gray-900 mb-3 flex items-center gap-2">
-                  <Cpu className="w-4 h-4 text-[#3FA9F5]" />
-                  IA (desde backend)
-                </h4>
-                <p className="text-sm text-gray-900">
-                  {formatAIFromDevice(selectedDetail)}
-                </p>
-              </div>
-            </div>
-          </motion.div>
-        ) : (
-          <div className="bg-white rounded-xl p-12 shadow-lg border border-gray-200 text-center sticky top-20">
-            <Cpu className="w-12 h-12 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-500">
-              Selecciona un dispositivo para ver los detalles
-            </p>
-          </div>
-        )}
-      </div>
+      <DeviceForm
+        open={form !== null}
+        device={form?.device ?? null}
+        onClose={() => setForm(null)}
+        onSaved={(saved) => {
+          setForm(null);
+          setCreated(saved);
+          if (saved) setSelectedId(saved.device.device_id);
+          setRefreshKey((k) => k + 1);
+        }}
+      />
+      <DeviceKeyModal created={created} onClose={() => setCreated(null)} />
     </div>
   );
 }
-

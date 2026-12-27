@@ -8,21 +8,23 @@ Thread-safe via threading.Lock.
 
 import threading
 from datetime import datetime
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+
+from app.core import clock
 
 
 class _Metrics:
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._started_at: str = datetime.utcnow().isoformat()
+        self._started_at: datetime = clock.utc_now()
         self._total: int = 0
         self._by_status: Dict[str, int] = {"2xx": 0, "4xx": 0, "5xx": 0}
-        self._last_request_at: str = ""
+        self._last_request_at: Optional[datetime] = None
 
     def record(self, status_code: int) -> None:
         with self._lock:
             self._total += 1
-            self._last_request_at = datetime.utcnow().isoformat()
+            self._last_request_at = clock.utc_now()
             if 200 <= status_code < 300:
                 self._by_status["2xx"] += 1
             elif 400 <= status_code < 500:
@@ -31,16 +33,14 @@ class _Metrics:
                 self._by_status["5xx"] += 1
 
     def snapshot(self) -> Dict[str, Any]:
-        now = datetime.utcnow()
-        started = datetime.fromisoformat(self._started_at)
-        uptime = int((now - started).total_seconds())
+        uptime = int((clock.utc_now() - self._started_at).total_seconds())
         with self._lock:
             return {
                 "uptime_seconds": uptime,
                 "requests_total": self._total,
                 "requests_by_status": dict(self._by_status),
-                "last_request_at": self._last_request_at or None,
-                "started_at": self._started_at,
+                "last_request_at": clock.iso(self._last_request_at),
+                "started_at": clock.iso(self._started_at),
             }
 
 

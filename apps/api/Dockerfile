@@ -5,21 +5,17 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1
 ENV PYTHONUNBUFFERED=1
 
-RUN python -m pip install --upgrade pip
-
-COPY requirements.txt .
-
+COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy application code
 COPY app ./app
-
-# Copy Alembic migrations and config (required for alembic upgrade head)
 COPY alembic.ini .
 COPY alembic ./alembic
-
-# Copy utility scripts (run_migrations.py, start_render.sh)
 COPY scripts ./scripts
+
+# The API never needs to write to its own code or run as root.
+RUN useradd --no-create-home --shell /usr/sbin/nologin aquaguardian
+USER aquaguardian
 
 EXPOSE 8000
 

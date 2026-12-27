@@ -22,8 +22,7 @@ Estanque de ejemplo: **pond-004** (pertenece al usuario demo `finca`).
 6. (Opcional) Recarga la página y vuelve a Configuración → pond-004: los valores
    deben seguir guardados.
 
-> La nota en pantalla lo confirma: *"Los umbrales configurados arriba se usan para
-> clasificar mediciones, generar alertas y calcular el riesgo del estanque."*
+> Para volver a los valores generales, usa **Usar los valores generales** en la misma pantalla.
 
 ---
 
@@ -42,8 +41,9 @@ nuevo límite (7.6):
 **Resultado esperado:**
 - La respuesta incluye `"analysis": { "is_anomaly": true, ... }`.
 - La respuesta incluye un objeto `"alert"` con `"pond_id": "pond-004"`.
-- En la UI, entra a **Alertas** (vista "Todos los estanques"): aparece una nueva
-  alerta asociada a **pond-004**.
+- En la UI, entra a **Alertas** (vista "Todos los estanques"): aparece una alerta de
+  **pond-004**. Si ya había una abierta, la lectura se suma a ella y sube el contador
+  "Lecturas afectadas".
 
 ---
 

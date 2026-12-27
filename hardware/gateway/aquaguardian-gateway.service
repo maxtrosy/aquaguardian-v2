@@ -1,0 +1,14 @@
+# /etc/systemd/system/aquaguardian-gateway.service
+[Unit]
+Description=AquaGuardian: sube las lecturas de ChirpStack
+After=network.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/aquaguardian
+ExecStart=/usr/bin/python3 enviar.py gateway.json
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

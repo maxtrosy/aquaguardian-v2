@@ -9,15 +9,16 @@
 
 ## 1. Qué tiene que medir el hardware (según el backend)
 
-El endpoint `POST /measurements` (`apps/api/app/schemas/measurement.py`) espera:
+El endpoint `POST /edge/readings` (`apps/api/app/schemas/measurement.py`) recibe:
 
 | Campo | Obligatorio | Cómo se obtiene |
 |---|---|---|
-| `pond_id` | sí | lo asigna el puente según el nodo LoRa (DevEUI → pond_id) |
-| `temperature` (°C) | sí | sensor en línea |
-| `ph` | sí | sensor en línea |
-| `dissolved_oxygen` (mg/L) | no en el schema, **crítico en la práctica** | sensor en línea |
-| `turbidity` (NTU) | sí | sensor en línea |
+| `X-Device-Key` | sí | clave del nodo; el puente la busca por su DevEUI y la API ya sabe de qué estanque es |
+| `measured_at` | recomendado | hora en que el gateway oyó el paquete |
+| `temperature` (°C) | no, `null` si falló | sensor en línea |
+| `ph` | no, `null` si falló | sensor en línea |
+| `oxygen` (mg/L) | no en el schema, **crítico en la práctica** | sensor en línea |
+| `turbidity` (NTU) | no, `null` si falló | sensor en línea |
 | `ammonia`, `nitrite` (mg/L) | no | **kit manual** semanal (no hay sensores en línea baratos ni confiables) |
 
 ---
@@ -219,28 +220,41 @@ function decodeUplink(input) {
 }
 ```
 
-Mapeo en el puente (configuración en la Raspberry Pi):
-
-```yaml
-devices:
-  "A84041000000AAA1": { pond_id: "poza-1", name: "Nodo Poza 1" }
-  "A84041000000AAA2": { pond_id: "poza-2", name: "Nodo Poza 2" }
-  "A84041000000AAA3": { pond_id: "poza-3", name: "Nodo Poza 3" }
-```
-
-Los `pond_id` deben coincidir con los estanques creados en la app.
+El puente (`hardware/gateway/enviar.py`) lee los mismos 11 bytes por su cuenta, así que funciona aunque el
+decodificador no esté cargado en ChirpStack. Dos pruebas comprueban que ambos leen igual el mismo paquete.
 
 ---
 
-## 8. Cambios necesarios en el backend
+## 8. Del gateway a la API
 
-Hallazgos al revisar el repo; sin estos cambios el hardware funciona, pero los datos quedan mal:
+ChirpStack corre en la Raspberry Pi y le entrega cada paquete a `enviar.py` por su
+[integración HTTP](https://www.chirpstack.io/docs/chirpstack/integrations/http.html). El programa lo guarda en
+SQLite y después lo sube. Sin internet las lecturas esperan ahí con su hora, hasta 90 días.
 
-1. **No existe `measured_at` en `MeasurementCreate`.** La API pone la hora del servidor (`timestamp` = `datetime.utcnow`). Con store & forward, una medición de las 3 a. m. subida a las 10 a. m. quedaría registrada a las 10 a. m. → **agregar `measured_at` opcional** y usarlo como `timestamp`.
-2. **Amoníaco y nitrito se guardan como `0.0` cuando no se envían** (`data_service.py`: `payload.ammonia or 0.0`, columnas `nullable=False`). "No medido" se vuelve "medido = 0", y eso sesga el autoencoder, que usa esas 6 variables. → permitir `NULL` y registrarlos aparte desde el kit manual.
-3. **Autenticación para el puente.** Hoy la API usa JWT de usuario que expiran. El puente necesita una **credencial de dispositivo de larga duración** (API key por gateway con permiso solo de escritura de mediciones).
-4. **Estado del dispositivo.** El modelo `Device` tiene `battery` y `last_seen`, pero solo hay endpoints GET. Hace falta uno para que el puente reporte batería, RSSI/SNR y última conexión.
-5. **Carga por lotes.** Un `POST /measurements/batch` evita cientos de peticiones al vaciar la cola después de días sin enlace.
+1. En AquaGuardian, **Dispositivos → Registrar sensor**: uno por nodo, con su estanque. Guardar la clave que aparece.
+2. Copiar `hardware/gateway/` a la Raspberry Pi, por ejemplo a `/home/pi/aquaguardian`.
+3. Copiar `gateway.example.json` como `gateway.json` y poner la dirección de la API y la clave de cada DevEUI.
+   Ese archivo tiene claves: no se sube al repositorio (`.gitignore` ya lo excluye).
+4. En ChirpStack, agregar la integración HTTP a la aplicación de los nodos, con los eventos en JSON y la dirección
+   `http://127.0.0.1:8090/`. Si se usa el servidor que trae el gateway RAK, el formato de los eventos puede ser otro
+   y habría que adaptar `reading_of` en `enviar.py`.
+5. Dejarlo corriendo: copiar `aquaguardian-gateway.service` a `/etc/systemd/system/` y ejecutar
+   `sudo systemctl enable --now aquaguardian-gateway`. Lo que pasa se ve con `journalctl -u aquaguardian-gateway -f`.
+
+No necesita instalar paquetes de Python. Qué hace en cada caso:
+
+| Situación | Qué pasa |
+|---|---|
+| Se va internet | Guarda y reintenta, cada vez con más espera (hasta 5 minutos) |
+| La respuesta se pierde después de guardar | Reenvía; la API reconoce las repetidas |
+| Se va la luz | Al volver sube lo que quedó en el disco |
+| Una sonda falla | Llega en `null`; a la segunda seguida se abre una alerta |
+| La clave ya no sirve | Lo anota y conserva las lecturas de ese nodo; los demás siguen |
+
+**La hora importa.** La Raspberry Pi 4 no guarda la hora apagada. Si arranca después de un corte y sin internet, marcará
+las lecturas con una hora atrasada hasta que se sincronice. Un módulo RTC (DS3231) lo evita.
+
+Falta probarlo con un nodo y un gateway de verdad: las pruebas usan eventos con el formato que documenta ChirpStack v4.
 
 ---
 
@@ -282,7 +296,7 @@ Hallazgos al revisar el repo; sin estos cambios el hardware funciona, pero los d
 
 1. **Visita de sitio:** confirmar coordenadas, distancias casa–pozas (define si los nodos van con solar o con 12–24 V DC desde la casa), señal celular, frecuencia de los cortes de luz y la especie cultivada (define los umbrales de OD y temperatura). La finca ya tiene red eléctrica.
 2. **Piloto con 1 nodo** en la Poza 2 (la más crítica) + gateway + Raspberry Pi, 2–4 semanas.
-3. **Cambios de backend** de la sección 8 en paralelo.
+3. **Instalar el puente** de la sección 8 en la Raspberry Pi.
 4. **Escalar a las 3 pozas** y definir el backhaul definitivo.
 
 ## 12. Presupuesto global estimado (USD)

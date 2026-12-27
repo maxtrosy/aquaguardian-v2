@@ -1,16 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { getAuthUser } from "../../services/authService";
-import { canCreatePond, canDeletePond } from "../../utils/permissions";
-import { motion } from "motion/react";
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  RefreshCw,
-  Search,
-  X,
-  Waves,
-} from "lucide-react";
+import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 
 import {
   getPonds,
@@ -21,13 +10,13 @@ import {
   type PondCreateInput,
   type PondUpdateInput,
 } from "../../services/pondService";
+import { getAuthUser } from "../../services/authService";
 import { formatDateTime } from "../../utils/date";
+import { canCreatePond, canDeletePond } from "../../utils/permissions";
+import { labelOf, toneOf } from "../../utils/states";
+import { Button, Empty, Field, inputClass, Modal, Notice, Panel, SearchInput, selectClass, Skeleton, Tag } from "./kit";
 
 type ModalMode = "create" | "edit";
-
-function formatDate(value?: string | null) {
-  return formatDateTime(value);
-}
 
 export function PondsManagerTab({
   onPondsChanged,
@@ -37,6 +26,7 @@ export function PondsManagerTab({
   const [ponds, setPonds] = useState<PondInfo[]>([]);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [formErr, setFormErr] = useState("");
 
   const [query, setQuery] = useState("");
 
@@ -52,7 +42,7 @@ export function PondsManagerTab({
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return ponds;
-    return ponds.filter((p) => p.pond_id.toLowerCase().includes(q));
+    return ponds.filter((p) => `${p.name ?? ""} ${p.pond_id}`.toLowerCase().includes(q));
   }, [ponds, query]);
 
   const currentUser = getAuthUser();
@@ -80,6 +70,7 @@ export function PondsManagerTab({
     setPondId("");
     setStatus("normal");
     setEditId(null);
+    setFormErr("");
   };
 
   const openCreate = () => {
@@ -102,10 +93,11 @@ export function PondsManagerTab({
     resetForm();
   };
 
-  const submit = async () => {
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault();
     const id = pondId.trim();
     if (!id) {
-      setErr("pond_id es obligatorio.");
+      setFormErr("Escribe un ID para el estanque.");
       return;
     }
 
@@ -124,7 +116,7 @@ export function PondsManagerTab({
       closeModal();
       await load();
     } catch (e: any) {
-      setErr(e?.message ?? "No se pudo guardar el estanque.");
+      setFormErr(e.message);
     } finally {
       setLoading(false);
     }
@@ -146,214 +138,120 @@ export function PondsManagerTab({
     }
   };
 
+  const canCreate = canCreatePond(currentUser);
+  const canDelete = canDeletePond(currentUser);
+
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 rounded-xl bg-slate-900 p-2 text-white">
-            <Waves className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-xl font-semibold text-slate-900">Estanques</h2>
-            <p className="text-sm text-slate-500">
-              Crea, edita y elimina ponds para el monitoreo.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm hover:bg-slate-50"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Recargar
-          </button>
-
-          {canCreatePond(currentUser) && (
-            <button
-              type="button"
-              onClick={openCreate}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-3 py-2 text-sm text-white hover:bg-slate-800"
-            >
-              <Plus className="h-4 w-4" />
-              Nuevo
-            </button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <SearchInput label="Buscar estanque" value={query} onChange={setQuery} placeholder="Buscar por nombre o ID" />
+        <div className="flex w-full gap-2 sm:w-auto">
+          <Button icon={RefreshCw} onClick={() => void load()} busy={loading && ponds.length > 0} className="flex-1 sm:flex-none">
+            Actualizar
+          </Button>
+          {canCreate && (
+            <Button variant="primary" icon={Plus} onClick={openCreate} className="flex-1 sm:flex-none">
+              Nuevo estanque
+            </Button>
           )}
         </div>
       </div>
 
-      {/* Search */}
-      <div className="mt-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2">
-        <Search className="h-4 w-4 text-slate-400" />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Buscar por pond_id…"
-          className="w-full bg-transparent text-sm outline-none"
-        />
-      </div>
+      {err && <Notice tone="error">{err}</Notice>}
 
-      {/* Error */}
-      {err && (
-        <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          {err}
-        </div>
-      )}
-
-      {/* Table */}
-      <div className="mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white">
-        <div className="hidden grid-cols-12 border-b border-slate-200 px-4 py-3 text-xs font-semibold text-slate-500 md:grid">
-          <div className="col-span-4">pond_id</div>
-          <div className="col-span-4">Última medición</div>
-          <div className="col-span-2">Estado</div>
-          <div className="col-span-2 text-right">Acciones</div>
-        </div>
-
+      <Panel flush>
         {loading && ponds.length === 0 ? (
-          <div className="px-4 py-6 text-sm text-slate-500">Cargando…</div>
+          <Skeleton label="Cargando estanques" rows={3} />
         ) : filtered.length === 0 ? (
-          <div className="px-4 py-6 text-sm text-slate-500">No hay estanques.</div>
+          <Empty
+            title={query ? "Ningún estanque coincide con la búsqueda" : "Todavía no hay estanques"}
+            hint={query ? "Revisa el nombre o el ID." : "Crea el primero para empezar a registrar mediciones."}
+          />
         ) : (
-          filtered.map((p) => {
-            const healthy = p.status === "normal";
-            return (
-              <div
-                key={p.pond_id}
-                className="grid grid-cols-1 gap-3 border-b border-slate-100 px-4 py-4 text-sm last:border-b-0 hover:bg-slate-50 md:grid-cols-12 md:items-center md:gap-0 md:py-3"
-              >
-                <div className="font-medium text-slate-900 md:col-span-4">
-                  {p.pond_id}
-                </div>
-
-                <div className="text-slate-700 md:col-span-4">
-                  <span className="mb-1 block text-xs font-semibold uppercase text-slate-400 md:hidden">Ultima medicion</span>
-                  {formatDate(p.last_measurement)}
-                </div>
-
-                <div className="md:col-span-2">
-                  <span
-                    className={[
-                      "inline-flex rounded-full px-2 py-1 text-xs",
-                      healthy
-                        ? "bg-emerald-50 text-emerald-700"
-                        : p.status === "critical"
-                        ? "bg-red-50 text-red-700"
-                        : "bg-amber-50 text-amber-700",
-                    ].join(" ")}
-                  >
-                    {p.status}
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-2 sm:flex-row md:col-span-2 md:justify-end">
-                  <button
-                    type="button"
-                    onClick={() => openEdit(p)}
-                    className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs hover:bg-slate-50"
-                  >
-                    <Pencil className="h-4 w-4" />
-                    Editar
-                  </button>
-
-                  {canDeletePond(currentUser) && (
-                    <button
-                      type="button"
-                      onClick={() => void remove(p.pond_id)}
-                      className="inline-flex min-h-9 items-center justify-center gap-1 rounded-lg border border-red-200 bg-white px-2 py-1 text-xs text-red-700 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                      Eliminar
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Modal */}
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <motion.div
-            initial={{ opacity: 0, y: 10, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-xl"
-          >
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
-              <div>
-                <h3 className="text-base font-semibold text-slate-900">
-                  {mode === "create" ? "Nuevo estanque" : "Editar estanque"}
-                </h3>
-                <p className="text-xs text-slate-500">Configura pond_id y estado.</p>
-              </div>
-
-              <button
-                type="button"
-                onClick={closeModal}
-                className="rounded-lg p-2 hover:bg-slate-100"
-                aria-label="Cerrar"
-              >
-                <X className="h-5 w-5 text-slate-600" />
-              </button>
+          <>
+            <div className="hidden grid-cols-[minmax(0,1fr)_12rem_9rem_15rem] gap-4 border-b border-line px-5 py-2.5 text-sm text-soft xl:grid">
+              <span>Estanque</span>
+              <span>Última medición</span>
+              <span>Estado</span>
+              <span className="sr-only">Acciones</span>
             </div>
-
-            <div className="space-y-4 px-5 py-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-600">
-                  pond_id
-                </label>
-                <input
-                  value={pondId}
-                  onChange={(e) => setPondId(e.target.value)}
-                  disabled={mode === "edit"}
-                  placeholder="Ej: pond_001"
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-4 focus:ring-slate-900/10 disabled:bg-slate-50"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-600">
-                  Estado
-                </label>
-                <select
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as PondCreateInput["status"])}
-                  className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:ring-4 focus:ring-slate-900/10"
+            <ul className="divide-y divide-line">
+              {filtered.map((p) => (
+                <li
+                  key={p.pond_id}
+                  className="grid gap-x-4 gap-y-2 px-4 py-3.5 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:px-5 xl:grid-cols-[minmax(0,1fr)_12rem_9rem_15rem] xl:py-2.5"
                 >
-                  <option value="normal">Normal</option>
-                  <option value="warning">Warning</option>
-                  <option value="critical">Critical</option>
-                  <option value="inactive">Inactivo</option>
-                </select>
-              </div>
-            </div>
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold text-ink">{p.name || p.pond_id}</p>
+                    <p className="text-sm text-soft">
+                      {p.pond_id}
+                      {p.location ? `, ${p.location}` : ""}
+                    </p>
+                  </div>
+                  <p className="text-sm text-ink md:text-right xl:text-left">
+                    <span className="text-soft xl:hidden">Última medición: </span>
+                    {formatDateTime(p.last_measurement)}
+                  </p>
+                  <Tag tone={toneOf(p.operational_status === "inactive" ? "inactive" : p.status)}>
+                    {labelOf(p.operational_status === "inactive" ? "inactive" : p.status)}
+                  </Tag>
+                  <div className="flex gap-2 md:justify-end">
+                    <Button icon={Pencil} onClick={() => openEdit(p)} className="flex-1 md:flex-none">
+                      Editar
+                    </Button>
+                    {canDelete && (
+                      <Button variant="danger" icon={Trash2} onClick={() => void remove(p.pond_id)} className="flex-1 md:flex-none">
+                        Eliminar
+                      </Button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Panel>
 
-            <div className="flex flex-col justify-end gap-2 border-t border-slate-200 px-5 py-4 sm:flex-row">
-              <button
-                type="button"
-                onClick={closeModal}
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm hover:bg-slate-50"
-              >
-                Cancelar
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void submit()}
-                disabled={loading}
-                className="rounded-xl bg-slate-900 px-4 py-2 text-sm text-white hover:bg-slate-800 disabled:opacity-60"
-              >
-                {mode === "create" ? "Crear" : "Guardar"}
-              </button>
-            </div>
-          </motion.div>
-        </div>
-      )}
+      <Modal open={open} onClose={closeModal} title={mode === "create" ? "Nuevo estanque" : "Editar estanque"}>
+        <form onSubmit={(event) => void submit(event)} className="space-y-4">
+          <Field
+            id="pond-id"
+            label="ID del estanque"
+            hint={mode === "edit" ? "El ID no se puede cambiar." : "Los dispositivos usan este ID para enviar mediciones."}
+            error={formErr}
+          >
+            <input
+              id="pond-id"
+              value={pondId}
+              onChange={(e) => setPondId(e.target.value)}
+              disabled={mode === "edit"}
+              aria-invalid={Boolean(formErr)}
+              placeholder="pond-001"
+              className={inputClass}
+            />
+          </Field>
+          <Field id="pond-status" label="Estado">
+            <select
+              id="pond-status"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as PondCreateInput["status"])}
+              className={selectClass}
+            >
+              <option value="active">Activo</option>
+              <option value="normal">Normal</option>
+              <option value="warning">Advertencia</option>
+              <option value="critical">Crítico</option>
+              <option value="inactive">Inactivo</option>
+            </select>
+          </Field>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button onClick={closeModal}>Cancelar</Button>
+            <Button type="submit" variant="primary" busy={loading}>
+              {mode === "create" ? "Crear estanque" : "Guardar cambios"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
-

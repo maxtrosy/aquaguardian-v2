@@ -5,7 +5,7 @@ Falls back gracefully if torch, numpy, or artifacts are unavailable.
 import json
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger("app.ml.inference")
 
@@ -94,7 +94,7 @@ class AnomalyInferenceEngine:
                 return
 
         try:
-            from app.ml.model import WaterQualityAutoencoder
+            from model import WaterQualityAutoencoder
             model = WaterQualityAutoencoder()
 
             checkpoint = torch.load(model_path, map_location="cpu", weights_only=True)
@@ -162,13 +162,14 @@ class AnomalyInferenceEngine:
 
     def predict(self, measurement: Dict[str, Any]) -> Dict[str, Any]:
         """
-        Run inference and return a result dict compatible with anomaly_service contract.
+        Run inference and return the score and its severity. anomaly_service adds the
+        explanation, which depends on the limits configured for the pond.
         Raises RuntimeError if engine is not available (caller should catch).
         """
         if not self._ready:
             raise RuntimeError("PyTorch engine not available")
 
-        from app.ml.preprocessing import measurement_to_vector, scale_features
+        from preprocessing import measurement_to_vector, scale_features
 
         vector = measurement_to_vector(measurement)
         scaled = scale_features(vector, self._scaler)  # (1, 6) float32
@@ -193,8 +194,6 @@ class AnomalyInferenceEngine:
             severity = "high"
             status = "critical"
 
-        messages, recommendations = _build_messages(measurement, is_anomaly, severity)
-
         return {
             "score": round(error, 6),
             "anomaly_score": round(error, 6),
@@ -202,58 +201,9 @@ class AnomalyInferenceEngine:
             "is_anomaly": is_anomaly,
             "severity": severity,
             "status": status,
-            "messages": messages,
-            "recommendations": recommendations,
             "model_version": self.MODEL_VERSION,
             "engine": self.ENGINE_NAME,
         }
-
-
-# ── Helpers ───────────────────────────────────────────────────────────────────
-
-def _build_messages(
-    measurement: Dict[str, Any],
-    is_anomaly: bool,
-    severity: str,
-) -> tuple[List[str], List[str]]:
-    messages: List[str] = []
-    recommendations: List[str] = []
-
-    oxygen = measurement.get("oxygen") or measurement.get("dissolved_oxygen") or 0.0
-
-    if not is_anomaly:
-        messages.append("Parámetros dentro del rango esperado (modelo PyTorch)")
-        recommendations.append("Continuar monitoreo regular.")
-        return messages, recommendations
-
-    # Hint at the likely causes based on raw values
-    if float(measurement.get("ph", 7)) < 6.5:
-        messages.append("pH bajo detectado")
-        recommendations.append("Verificar acidez del agua y corregir gradualmente.")
-    if float(measurement.get("ph", 7)) > 8.5:
-        messages.append("pH alto detectado")
-        recommendations.append("Revisar alcalinidad y evitar cambios bruscos de agua.")
-    if float(oxygen) < 4.0:
-        messages.append("Oxígeno disuelto bajo")
-        recommendations.append("Activar aireadores y reducir alimentación temporalmente.")
-    if float(measurement.get("temperature", 27)) > 32.0:
-        messages.append("Temperatura alta")
-        recommendations.append("Aumentar monitoreo y revisar exposición solar.")
-    if float(measurement.get("turbidity", 0)) > 50.0:
-        messages.append("Turbidez alta")
-        recommendations.append("Revisar sólidos suspendidos y filtros.")
-    if float(measurement.get("ammonia", 0)) > 0.5:
-        messages.append("Amonio elevado")
-        recommendations.append("Suspender alimentación y revisar filtración biológica.")
-    if float(measurement.get("nitrite", 0)) > 0.5:
-        messages.append("Nitritos elevados")
-        recommendations.append("Revisar ciclo biológico y calidad del biofiltro.")
-
-    if not messages:
-        messages.append(f"Anomalía detectada por reconstrucción (severidad: {severity})")
-        recommendations.append("Inspeccionar parámetros del estanque manualmente.")
-
-    return messages, recommendations
 
 
 # ── Singleton ─────────────────────────────────────────────────────────────────

@@ -1,35 +1,41 @@
 import sys
-from datetime import datetime
 from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, Request
-from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.gzip import GZipMiddleware
 
+from app.core import clock
 from app.core.config import settings
+from app.core.errors import RequestError
 from app.core.cors import configure_cors
 from app.core.logging import configure_logging
 from app.core.metrics import metrics
 from app.middleware.request_id import RequestIDMiddleware
 from app.middleware.request_logging import RequestLoggingMiddleware
+from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.routes import admin, alerts, auth, debug, devices, measurements, ml, ponds, settings as settings_routes
+from app.db import session as db_session
 from app.services import data_service
+from app.services.anomaly_service import get_engine_status
 from app.services.demo_store import seed_demo_data
+from app.services.email_service import is_email_configured
 
 
 tags_metadata = [
     {"name": "General", "description": "Health checks and basic API information."},
-    {"name": "Auth", "description": "Demo authentication endpoints."},
+    {"name": "Auth", "description": "Login, registration, invitations and passwords."},
     {"name": "Admin", "description": "Admin user, invitation and assignment management."},
     {"name": "Ponds", "description": "Pond listing, status and history."},
     {"name": "Measurements", "description": "Water quality measurements and data ingestion."},
     {"name": "Alerts", "description": "Generated alerts and alert resolution."},
     {"name": "Devices", "description": "Edge devices and sensors connected to ponds."},
     {"name": "Settings", "description": "Threshold configuration for each pond."},
-    {"name": "Machine Learning", "description": "Rule-based anomaly engine metadata and predictions."},
+    {"name": "Machine Learning", "description": "Anomaly engine status, metadata and predictions."},
     {"name": "Debug", "description": "Development-only helpers for inspecting demo state."},
 ]
 
@@ -60,10 +66,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# ── Middleware (order matters: first added = outermost) ───────────────────────
+# ── Middleware (order matters: last added = outermost) ────────────────────────
+# The logging one also builds the 500 responses, so everything that adds headers
+# to a response (CORS included) has to wrap it.
 app.add_middleware(RequestLoggingMiddleware)
-app.add_middleware(RequestIDMiddleware)
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 configure_cors(app)
+app.add_middleware(SecurityHeadersMiddleware)
+app.add_middleware(RequestIDMiddleware)
 
 # ── Routers ───────────────────────────────────────────────────────────────────
 app.include_router(auth.router)
@@ -74,47 +84,41 @@ app.include_router(alerts.router)
 app.include_router(devices.router)
 app.include_router(settings_routes.router)
 app.include_router(ml.router)
-if settings.environment != "production":
+if not settings.is_production:
     app.include_router(debug.router)
 
 
 # ── Error handlers ────────────────────────────────────────────────────────────
 
+def _error(request: Request, status_code: int, detail, headers=None) -> JSONResponse:
+    body = {"detail": detail}
+    request_id = getattr(request.state, "request_id", None)
+    if request_id:
+        body["request_id"] = request_id
+    return JSONResponse(status_code=status_code, content=body, headers=headers)
+
+
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
-    request_id = getattr(request.state, "request_id", None)
     if exc.status_code >= 500:
         logger.error(
             "http_error status=%s path=%s request_id=%s detail=%s",
-            exc.status_code, request.url.path, request_id, exc.detail,
+            exc.status_code, request.url.path, getattr(request.state, "request_id", None), exc.detail,
         )
-    body = {"detail": exc.detail}
-    if request_id:
-        body["request_id"] = request_id
-    return JSONResponse(status_code=exc.status_code, content=body)
+    return _error(request, exc.status_code, exc.detail, headers=exc.headers)
+
+
+@app.exception_handler(RequestError)
+async def request_error_handler(request: Request, exc: RequestError):
+    return _error(request, exc.status_code, str(exc))
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    request_id = getattr(request.state, "request_id", None)
-    # jsonable_encoder makes validator-raised ValueErrors (in ctx) serializable.
-    body = {"detail": jsonable_encoder(exc.errors())}
-    if request_id:
-        body["request_id"] = request_id
-    return JSONResponse(status_code=422, content=body)
-
-
-@app.exception_handler(Exception)
-async def generic_exception_handler(request: Request, exc: Exception):
-    request_id = getattr(request.state, "request_id", None)
-    logger.exception(
-        "unhandled_error path=%s request_id=%s exc_type=%s",
-        request.url.path, request_id, type(exc).__name__,
-    )
-    body = {"detail": "Internal server error"}
-    if request_id:
-        body["request_id"] = request_id
-    return JSONResponse(status_code=500, content=body)
+    # Pydantic also returns the value it received: it could be a password, or a NaN
+    # that JSON cannot represent.
+    detail = [{key: error[key] for key in ("type", "loc", "msg")} for error in exc.errors()]
+    return _error(request, 422, detail)
 
 
 # ── Routes ────────────────────────────────────────────────────────────────────
@@ -144,7 +148,7 @@ def health_check(request: Request):
         "environment": settings.environment,
         "storage": data_service.storage_name(),
         "database_enabled": settings.database_enabled,
-        "timestamp": datetime.utcnow().isoformat(),
+        "timestamp": clock.iso(clock.utc_now()),
         "request_id": getattr(request.state, "request_id", None),
     }
 
@@ -158,51 +162,39 @@ def readiness_check(request: Request):
     checks: dict = {}
     overall_ok = True
 
-    # ── Database check ────────────────────────────────────────────────────────
-    if settings.database_enabled:
+    if not settings.database_enabled:
+        checks["database"] = {"status": "skipped", "message": "USE_DATABASE=false (in-memory mode)"}
+    elif db_session.engine is None:
+        checks["database"] = {"status": "error", "message": "Engine not initialized"}
+        overall_ok = False
+    else:
         try:
-            from app.db.session import engine
-            if engine is not None:
-                with engine.connect() as conn:
-                    conn.execute(__import__("sqlalchemy").text("SELECT 1"))
-                checks["database"] = {"status": "ok", "message": "Connected"}
-            else:
-                checks["database"] = {"status": "error", "message": "Engine not initialized"}
-                overall_ok = False
-        except Exception as exc:
+            with db_session.engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            checks["database"] = {"status": "ok", "message": "Connected"}
+        except Exception as exc:  # noqa: BLE001
             checks["database"] = {"status": "error", "message": f"Connection failed: {type(exc).__name__}"}
             overall_ok = False
-    else:
-        checks["database"] = {"status": "skipped", "message": "USE_DATABASE=false (in-memory mode)"}
 
-    # ── ML engine check ───────────────────────────────────────────────────────
-    try:
-        from app.services.anomaly_service import get_engine_status
-        ml_status = get_engine_status()
-        checks["ml"] = {
-            "status": "ok" if ml_status["model_available"] else "fallback",
-            "engine": ml_status["engine"],
-            "message": ml_status["message"],
-        }
-    except Exception as exc:
-        checks["ml"] = {"status": "error", "message": f"ML check failed: {type(exc).__name__}"}
+    ml_status = get_engine_status()
+    checks["ml"] = {
+        "status": "ok" if ml_status["model_available"] else "fallback",
+        "engine": ml_status["engine"],
+        "message": ml_status["message"],
+    }
 
-    # ── JWT check ─────────────────────────────────────────────────────────────
-    jwt_ok = bool(settings.jwt_secret_key) and settings.jwt_secret_key != "change-me-in-production"
-    if settings.environment == "production" and not jwt_ok:
-        checks["auth"] = {"status": "warning", "message": "JWT_SECRET_KEY is using the default insecure value"}
+    # En produccion la API ni siquiera arranca con una clave insegura (ver config.py).
+    if settings.has_insecure_jwt_secret:
+        checks["auth"] = {"status": "warning", "message": "JWT_SECRET_KEY is using a default insecure value"}
     else:
         checks["auth"] = {"status": "ok", "message": "JWT secret configured"}
 
-    try:
-        from app.services.email_service import is_email_configured
-        email_ok = is_email_configured()
+    if is_email_configured():
+        checks["email"] = {"status": "ok", "message": "Email provider configured"}
+    else:
         checks["email"] = {
-            "status": "ok" if email_ok else "warning",
-            "message": "Email provider configured" if email_ok else "Email provider not configured; development logs links",
+            "status": "warning", "message": "Email provider not configured; development logs links",
         }
-    except Exception as exc:
-        checks["email"] = {"status": "warning", "message": f"Email check failed: {type(exc).__name__}"}
 
     status_code = 200 if overall_ok else 503
     return JSONResponse(
@@ -210,7 +202,7 @@ def readiness_check(request: Request):
         content={
             "status": "ready" if overall_ok else "not_ready",
             "checks": checks,
-            "timestamp": datetime.utcnow().isoformat(),
+            "timestamp": clock.iso(clock.utc_now()),
             "request_id": getattr(request.state, "request_id", None),
         },
     )
@@ -219,13 +211,7 @@ def readiness_check(request: Request):
 @app.get("/version", tags=["General"], summary="Build and version info")
 def version(request: Request):
     """Returns build metadata. Never exposes secrets or credentials."""
-    from app.services.anomaly_service import get_engine_status
-    try:
-        ml_info = get_engine_status()
-        ml_engine = ml_info.get("engine", "unknown")
-    except Exception:
-        ml_engine = "unknown"
-
+    ml_status = get_engine_status()
     return {
         "name": settings.app_name,
         "version": settings.app_version,
@@ -236,8 +222,8 @@ def version(request: Request):
         "storage": data_service.storage_name(),
         "database_enabled": settings.database_enabled,
         "ml_model_enabled": settings.use_ml_model,
-        "ml_engine": ml_engine,
-        "model_version": settings.model_version,
+        "ml_engine": ml_status["engine"],
+        "model_version": ml_status["model_version"],
         "auth_mode": "jwt",
         "legacy_demo_login_enabled": settings.allow_demo_login,
         "request_id": getattr(request.state, "request_id", None),

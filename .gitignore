@@ -45,11 +45,12 @@ playwright/.cache/
 *.pkl
 *.joblib
 *.npy
-ml/data/*.csv
-apps/api/app/ml/artifacts/autoencoder.pt
-apps/api/app/ml/artifacts/scaler.joblib
-apps/api/app/ml/artifacts/metadata.json
-apps/api/app/ml/artifacts/metrics.json
+ml/autoencoder/data/
+ml/autoencoder/artifacts/
 
 # Keep example env files
 !.env.example
+
+# Claves y cola del gateway
+hardware/gateway/gateway.json
+hardware/gateway/*.db*

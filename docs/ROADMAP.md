@@ -40,44 +40,51 @@
 - README principal actualizado
 - Scripts de desarrollo mejorados
 
+### Fase 6: Cuentas y permisos
+- Contraseñas con hash, sesiones JWT con expiración configurable
+- Roles admin, owner, technician y viewer, con estanques asignados
+- Invitaciones, registro y recuperación de contraseña
+- Cambiar la contraseña o desactivar la cuenta cierra las sesiones abiertas
+- Límites de intentos en inicio de sesión, registro y correos
+
+### Fase 7: Alertas, rendimiento y CI (diciembre de 2026)
+- Una alerta abierta por estanque, que agrupa las lecturas y avisa por correo
+- Severidad según qué tan lejos quedó la lectura del límite
+- Consultas agrupadas: `/status` y `/alerts` pasaron de una consulta por fila a 2 y 3 en total
+- Migración 0006 y pruebas sobre PostgreSQL en el CI
+- Pruebas de punta a punta de la interfaz en el CI
+
+### Fase 8: Pronóstico del estanque (diciembre de 2026)
+- Simulador con ciclo de día y noche, oxígeno, pH, amonio, lluvia y nueve tipos de falla
+- Red neuronal que compara cada lectura con lo que el estanque debería marcar a esa hora
+- Corre en Python puro: ya no hace falta PyTorch en la API
+- Reemplaza al autoencoder de la fase 4, que no encontraba nada que los límites no vieran
+
+### Fase 9: Ingesta desde sensores (diciembre de 2026)
+- Clave propia por sensor, que se crea, cambia y quita desde Dispositivos
+- Lotes con la hora real de cada lectura, y reintentos que no duplican
+- "Sin medir" dejó de guardarse como 0, y una sonda dañada avisa
+- Alertas marcadas como falsas, que hacen más tolerante el pronóstico de ese estanque
+- Programa del gateway que guarda las lecturas mientras no hay internet
+- Gráficas de meses completos sin perder los extremos
+
 ---
 
 ## Próximas fases
 
-### Fase 6: Auth real con JWT
-- Password hashing (bcrypt)
-- Access token + refresh token
-- Expiración de sesiones configurable
-- Roles: admin, user, viewer
-- Protección de endpoints por rol
-- Revocación de tokens
+### Primer nodo real
+- Probar el nodo, el gateway y el envío juntos. Hasta ahora cada pieza se probó por separado, sin radio de verdad
 
-### Fase 7: Deploy ML en producción
-Opciones a evaluar:
-1. **PyTorch en Render** — verificar tamaño de build y cold start
-2. **Servicio ML separado** — microservicio dedicado para inferencia
-3. **ONNX export** — exportar modelo a ONNX, usar `onnxruntime` (~50MB vs ~900MB torch)
-4. **Artifacts externos** — cargar artifacts desde S3/GCS en startup
+### Modelo con datos reales
+1. **Medir las falsas alarmas** con lecturas de un estanque real antes de encenderlo en producción
+2. **Reentrenar** con 4 a 8 semanas de esas lecturas
+3. **Usar las alertas marcadas como falsas** al reentrenar. Ya se guardan; hoy solo ajustan la tolerancia
 
-Recomendación: evaluar ONNX primero (menor impacto en build).
-
-### Fase 8: Frontend polish
-- Visualización de anomalías en tiempo real
-- Historial gráfico (Recharts)
-- Panel de recomendaciones
-- Estados visuales por estanque (colores)
-- UX de alertas con acciones
-
-### Fase 9: Observabilidad
-- Logs estructurados (JSON) con correlation ID
-- Métricas de endpoints (latencia, error rate)
-- Healthchecks extendidos (DB, ML engine)
-- Trazabilidad de mediciones y decisiones ML
+### Observabilidad
+- Logs en JSON
+- Métricas de latencia por ruta
 - Alertas de sistema (no solo de agua)
 
-### Fase 10: CI/CD avanzado
-- Tests con base de datos SQLite temporal en CI
-- Migraciones automáticas en deploy
-- Build Docker optimizado (multi-stage)
-- Pre-commit hooks (black, ruff, mypy)
-- GitHub Actions pipeline completo
+### CI/CD
+- Revisión de estilo y tipos (ruff, mypy, tsc)
+- Límites de intentos compartidos, si la API pasa a varios procesos

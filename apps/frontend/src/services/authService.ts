@@ -128,15 +128,9 @@ export function isAuthenticated() {
   return Boolean(getAuthToken()?.token && getAuthUser());
 }
 
-export async function loginWithPassword(
-  email: string,
-  password: string
-): Promise<{ auth: AuthToken; user: AuthUser }> {
-  const { data } = await api.post<AuthResponse>("/auth/login", { email, password });
-  if (!data?.auth?.access_token) {
-    throw new Error("El backend no devolvio access_token.");
-  }
+type Session = { auth: AuthToken; user: AuthUser };
 
+function toSession(data: AuthResponse): Session {
   return {
     auth: {
       token: data.auth.access_token,
@@ -145,6 +139,16 @@ export async function loginWithPassword(
     },
     user: normalizeUser(data.user),
   };
+}
+
+export async function loginWithPassword(email: string, password: string): Promise<Session> {
+  const { data } = await api.post<AuthResponse>("/auth/login", { email, password });
+  return toSession(data);
+}
+
+export async function register(name: string, email: string, password: string): Promise<Session> {
+  const { data } = await api.post<AuthResponse>("/auth/register", { name, email, password });
+  return toSession(data);
 }
 
 export async function getMe(): Promise<AuthUser> {
@@ -195,9 +199,11 @@ export async function changePassword(
   currentPassword: string,
   newPassword: string
 ): Promise<{ ok: boolean }> {
-  const { data } = await api.post<{ ok: boolean }>("/auth/change-password", {
+  const { data } = await api.post<{ ok: boolean; auth: BackendAuth }>("/auth/change-password", {
     current_password: currentPassword,
     new_password: newPassword,
   });
+  // El cambio cierra todas las sesiones, tambien esta: se sigue con la nueva.
+  saveAuthToken(data.auth, Boolean(localStorage.getItem(LS_KEY)));
   return data;
 }

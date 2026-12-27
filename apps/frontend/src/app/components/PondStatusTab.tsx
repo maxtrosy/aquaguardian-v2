@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { motion } from "motion/react";
-import { Droplet, Thermometer, Activity, Waves, CheckCircle, TriangleAlert } from "lucide-react";
 
-import { getPondStatus, getPondHistory, type StatusResponse, type HistoryRow } from "../../services/pondService";
-import { formatRelativeTime } from "../../utils/date";
-
-type ParameterStatus = "optimal" | "warning" | "critical";
+import { getPondHistory, getPondStatus, type HistoryRow, type StatusResponse } from "../../services/pondService";
+import { dateToMillis, formatDateTime, formatRelativeTime } from "../../utils/date";
+import { PARAMS, rangeText, readingState, usePondRanges, valueOf } from "../../utils/params";
+import { engineLabel, labelOf, toneOf, type Tone } from "../../utils/states";
+import { refreshWhileVisible } from "../../utils/polling";
+import { cx, Empty, Facts, Notice, Panel, Skeleton, Tag } from "./kit";
+import { Readings } from "./Readings";
 
 function clamp(n: number, a: number, b: number) {
   return Math.max(a, Math.min(b, n));
@@ -25,28 +26,32 @@ function scoreInRange(value: number, optimal: [number, number], warnPad = 0.5) {
   return clamp(70 - dist * 35, 0, 69);
 }
 
-function getParameterStatus(value: number, optimal: [number, number]) : ParameterStatus {
-  const [lo, hi] = optimal;
-  if (value >= lo && value <= hi) return "optimal";
-  if (value < lo - 1 || value > hi + 1) return "critical";
-  return "warning";
-}
 
-function sinceText(iso: string) {
-  return formatRelativeTime(iso);
-}
+const BAR: Record<Tone, string> = { ok: "bg-ok", warn: "bg-warn-band", crit: "bg-crit", off: "bg-edge" };
 
-const severityBadge = (sev?: string) => {
-  const s = (sev || "").toUpperCase();
-  if (s === "HIGH" || s === "CRITICAL") return { text: "Crítico", cls: "bg-red-50 border-red-200 text-red-700", icon: TriangleAlert };
-  if (s === "MEDIUM" || s === "ALERT") return { text: "Observación", cls: "bg-yellow-50 border-yellow-200 text-yellow-700", icon: TriangleAlert };
-  if (s === "LOW" || s === "NORMAL" || s === "NONE") return { text: "Normal", cls: "bg-green-50 border-green-200 text-green-700", icon: CheckCircle };
-  return { text: s || "—", cls: "bg-gray-50 border-gray-200 text-gray-700", icon: Activity };
-};
+type Index = { label: string; hint: string; value: number; tone: Tone; word: string };
+
+function IndexRow({ item }: { item: Index }) {
+  return (
+    <li className="px-4 py-3 md:px-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="font-semibold text-ink">{item.label}</span>
+        <span className="whitespace-nowrap text-lg font-bold text-ink">
+          {item.value}% <span className="text-sm font-normal text-soft">{item.word}</span>
+        </span>
+      </div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-[2px] bg-side" aria-hidden="true">
+        <div className={cx("h-full", BAR[item.tone])} style={{ width: `${item.value}%` }} />
+      </div>
+      <p className="mt-1.5 text-sm text-soft">{item.hint}</p>
+    </li>
+  );
+}
 
 export function PondStatusTab({ pondId }: { pondId: string }) {
   const [status, setStatus] = useState<StatusResponse | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
+  const ranges = usePondRanges(pondId);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -58,19 +63,19 @@ export function PondStatusTab({ pondId }: { pondId: string }) {
     async function load(initial = false) {
       try {
         if (initial) setLoading(true);
-        setErr(null);
-
         const s = await getPondStatus(pondId);
         if (!alive) return;
         setStatus(s);
+        setErr(null);
 
-        // para “sensores online” + mensajes automáticos con más contexto
         const h = await getPondHistory(pondId, 50);
         if (!alive) return;
-        setHistory(Array.isArray(h) ? h : []);
+        setHistory(
+          (Array.isArray(h) ? h : []).sort((a, b) => dateToMillis(a.timestamp) - dateToMillis(b.timestamp))
+        );
       } catch (e: any) {
         if (!alive) return;
-        setErr(e?.response?.data?.detail || e?.message || "Error consultando el backend");
+        setErr(e?.response?.data?.detail || e?.message || "No se pudo consultar el servidor.");
         setStatus(null);
         setHistory([]);
       } finally {
@@ -80,34 +85,29 @@ export function PondStatusTab({ pondId }: { pondId: string }) {
     }
 
     load(true);
-    const t = setInterval(() => load(false), 5000);
+    const stop = refreshWhileVisible(() => load(false));
 
     return () => {
       alive = false;
-      clearInterval(t);
+      stop();
     };
   }, [pondId]);
 
   const latest = status;
 
-  const parameters = useMemo(() => {
-    if (!latest) return [];
-    return [
-      { label: "Nivel de pH", value: latest.ph, max: 10, optimal: [6.5, 7.5] as [number, number], color: "#F1C40F", unit: "" },
-      { label: "Temperatura", value: latest.temperature, max: 35, optimal: [24, 28] as [number, number], color: "#2ECC71", unit: "°C" },
-      { label: "Oxígeno Disuelto", value: latest.oxygen, max: 12, optimal: [5.0, 8.5] as [number, number], color: latest.oxygen < 4.5 ? "#E74C3C" : "#3FA9F5", unit: "mg/L" },
-      { label: "Turbidez", value: latest.turbidity, max: 120, optimal: [0, 35] as [number, number], color: latest.turbidity > 35 ? "#F1C40F" : "#3FA9F5", unit: "NTU" },
-    ];
-  }, [latest]);
-
-  const healthIndicators = useMemo(() => {
+  const indexes = useMemo<Index[]>(() => {
     if (!latest) return [];
 
     // Agua: promedio pH + turbidez + oxígeno
-    const sPH = scoreInRange(latest.ph, [6.5, 7.5]);
-    const sTurb = scoreInRange(latest.turbidity, [0, 35], 10);
-    const sOxy = scoreInRange(latest.oxygen, [5.0, 8.5], 0.8);
-    const waterHealth = Math.round((sPH + sTurb + sOxy) / 3);
+    const sOxy = latest.oxygen == null ? null : scoreInRange(latest.oxygen, [5.0, 8.5], 0.8);
+    const waterScores = [
+      latest.ph == null ? null : scoreInRange(latest.ph, [6.5, 7.5]),
+      latest.turbidity == null ? null : scoreInRange(latest.turbidity, [0, 35], 10),
+      sOxy,
+    ].filter((score): score is number => score != null);
+    const waterHealth = waterScores.length
+      ? Math.round(waterScores.reduce((sum, score) => sum + score, 0) / waterScores.length)
+      : null;
 
     // Riesgo: usa risk_value si viene, si no deriva de risk_level/severity
     const rv = latest.risk_value;
@@ -125,279 +125,126 @@ export function PondStatusTab({ pondId }: { pondId: string }) {
           })();
 
     // Estabilidad térmica: si hay historial, mide variación
-    let thermalStability = 80;
-    if (history.length >= 5) {
-      const temps = history.map((x) => x.temperature).filter((n) => Number.isFinite(n));
+    let thermalStability: number | null = null;
+    const temps = history.map((x) => x.temperature).filter((n): n is number => n != null);
+    if (temps.length >= 5) {
       const maxT = Math.max(...temps);
       const minT = Math.min(...temps);
       const range = maxT - minT; // °C
       thermalStability = Math.round(clamp(100 - range * 18, 0, 100));
-    } else {
-      thermalStability = Math.round(scoreInRange(latest.temperature, [24, 28], 1.5));
     }
 
     // Calidad oxígeno: directo
-    const oxygenQuality = Math.round(sOxy);
+    const oxygenQuality = sOxy == null ? null : Math.round(sOxy);
 
-    const riskColor = riskPercent >= 75 ? "#E74C3C" : riskPercent >= 50 ? "#F1C40F" : "#2ECC71";
-    const waterColor = waterHealth >= 75 ? "#2ECC71" : waterHealth >= 50 ? "#F1C40F" : "#E74C3C";
-    const tempColor = thermalStability >= 75 ? "#2ECC71" : thermalStability >= 50 ? "#F1C40F" : "#E74C3C";
-    const oxyColor = oxygenQuality >= 75 ? "#2ECC71" : oxygenQuality >= 50 ? "#F1C40F" : "#E74C3C";
+    // En riesgo, un valor alto es malo; en los demas, un valor alto es bueno.
+    const good = (value: number) =>
+      value >= 75
+        ? { tone: "ok" as const, word: "buena" }
+        : value >= 50
+          ? { tone: "warn" as const, word: "regular" }
+          : { tone: "crit" as const, word: "baja" };
+    const risk = { tone: toneOf(latest.risk_level), word: labelOf(latest.risk_level).toLowerCase() };
 
-    return [
-      { label: "Salud General del Agua", value: waterHealth, color: waterColor, icon: Droplet },
-      { label: "Nivel de Riesgo", value: riskPercent, color: riskColor, icon: TriangleAlert },
-      { label: "Estabilidad Térmica", value: thermalStability, color: tempColor, icon: Thermometer },
-      { label: "Calidad del Oxígeno", value: oxygenQuality, color: oxyColor, icon: Activity },
+    const items = [
+      { label: "Nivel de riesgo", hint: "Puntaje del análisis de la última lectura.", value: riskPercent, ...risk },
+      { label: "Salud general del agua", hint: "Promedio de lo que se midió de pH, turbidez y oxígeno.", value: waterHealth, ...good(waterHealth ?? 0) },
+      { label: "Calidad del oxígeno", hint: "Qué tan cerca está de 5 a 8.5 mg/L.", value: oxygenQuality, ...good(oxygenQuality ?? 0) },
+      {
+        label: "Estabilidad térmica",
+        hint: `Variación de temperatura en las últimas ${temps.length} lecturas.`,
+        value: thermalStability,
+        ...good(thermalStability ?? 0),
+      },
     ];
+    // Sin el dato no hay indice: un cero diria que el agua esta mal.
+    return items.filter((item): item is Index => item.value != null);
   }, [latest, history]);
 
-  const diagnosis = useMemo(() => {
-    if (!latest) return null;
+  if (!pondId) {
+    return (
+      <Panel flush>
+        <Empty title="No hay un estanque seleccionado" hint="Elige uno en la barra superior para ver su estado. Si aún no tienes, créalo en Estanques." />
+      </Panel>
+    );
+  }
+  if (loading) {
+    return (
+      <Panel flush>
+        <Skeleton label={`Cargando el estado de ${pondId}`} rows={6} />
+      </Panel>
+    );
+  }
+  if (err) return <Notice tone="error">No se pudo cargar el estado de {pondId}. {err}</Notice>;
+  if (!latest) {
+    return (
+      <Panel flush>
+        <Empty title={`${pondId} todavía no tiene mediciones`} hint="Cuando llegue la primera lectura aparecerá aquí." />
+      </Panel>
+    );
+  }
 
-    const sev = severityBadge(latest.severity);
-    const reason = (latest.alert_reason || "").trim();
-    const recs = Array.isArray(latest.recommendations) ? latest.recommendations : [];
-
-    // mensajes automáticos “realistas” basados en lecturas
-    const msgs: { type: "red" | "yellow" | "blue"; text: string }[] = [];
-
-    if (latest.oxygen < 4.5) msgs.push({ type: "red", text: "Oxígeno disuelto bajo. Requiere acción inmediata." });
-    if (latest.ph < 6.5 || latest.ph > 8.5) msgs.push({ type: "yellow", text: "pH fuera del rango óptimo. Monitorear y corregir gradualmente." });
-    if (latest.turbidity > 35) msgs.push({ type: "yellow", text: "Turbidez elevada. Revisar sólidos/filtración y manejo de fondo." });
-    if (latest.temperature >= 24 && latest.temperature <= 28) msgs.push({ type: "blue", text: "Temperatura dentro de parámetros normales para operación estable." });
-
-    // si backend ya manda razón/recomendaciones, preferir eso arriba
-    const mainText =
-      reason ||
-      (recs.length ? recs.join(" ") : "Sin diagnóstico textual disponible desde el backend.");
-
-    return { sev, mainText, msgs, recs };
-  }, [latest]);
-
-  if (!pondId) return <div className="text-sm text-gray-600">Selecciona un estanque.</div>;
-  if (loading) return <div className="text-sm text-gray-600">Cargando datos de {pondId}...</div>;
-  if (err) return <div className="text-sm text-red-600">❌ {err}</div>;
-  if (!latest) return <div className="text-sm text-gray-600">No hay datos para {pondId}.</div>;
-
-  const sev = severityBadge(latest.severity);
-  const SevIcon = sev.icon;
-
-  // “sensores online”: si hay valores numéricos
-  const sensorsOnline = [
-    latest.temperature,
-    latest.ph,
-    latest.oxygen,
-    latest.turbidity,
-    latest.nitrite ?? 0,
-    latest.ammonia ?? 0,
-  ].filter((v) => Number.isFinite(Number(v))).length;
+  const outOfRange = PARAMS.map((param) => ({
+    param,
+    state: readingState(param.key, valueOf(latest, param.key), ranges[param.key]),
+  })).filter(({ state }) => state.tone === "warn" || state.tone === "crit");
+  const reported = PARAMS.filter((param) => Number.isFinite(valueOf(latest, param.key))).length;
+  const reason = (latest.alert_reason || "").trim();
+  const recommendations = Array.isArray(latest.recommendations) ? latest.recommendations : [];
 
   return (
-    <div className="space-y-6">
-      {/* Health Indicators */}
-      <div>
-        <h3 className="text-lg text-gray-900 mb-4 flex items-center gap-2">
-          <div className="w-1 h-6 bg-[#3FA9F5] rounded-full"></div>
-          Indicadores Principales
-        </h3>
+    <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
+      <div className="min-w-0 space-y-5">
+        <Panel
+          title="Diagnóstico"
+          aside={<Tag tone={toneOf(latest.system_state)}>{labelOf(latest.system_state)}</Tag>}
+        >
+          <p className="max-w-prose text-lg text-ink">{reason ? `${reason}.` : "El análisis no incluyó una explicación."}</p>
+          {outOfRange.length > 0 && (
+            <ul className="mt-3 list-disc space-y-1 pl-5">
+              {outOfRange.map(({ param, state }) => (
+                <li key={param.key}>
+                  {param.name}: {state.label.toLowerCase()}, el rango es {rangeText(ranges[param.key], param.unit)}.
+                </li>
+              ))}
+            </ul>
+          )}
+          {recommendations.length > 0 && (
+            <>
+              <h4 className="mt-5 text-base">Qué hacer</h4>
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                {recommendations.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Panel>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          {healthIndicators.map((indicator, index) => {
-            const Icon = indicator.icon;
-            return (
-              <motion.div
-                key={indicator.label}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: index * 0.1 }}
-                className="rounded-xl border border-gray-200 bg-white p-4 shadow-lg md:p-6"
-              >
-                <div className="flex items-center justify-between mb-4">
-                  <div className="p-2.5 rounded-lg" style={{ backgroundColor: `${indicator.color}20` }}>
-                    <Icon className="w-5 h-5" style={{ color: indicator.color }} />
-                  </div>
-                  <span className="text-3xl" style={{ color: indicator.color }}>
-                    {indicator.value}%
-                  </span>
-                </div>
-
-                <p className="text-sm text-gray-600">{indicator.label}</p>
-
-                <div className="mt-3 h-2 bg-gray-200 rounded-full overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${indicator.value}%` }}
-                    transition={{ duration: 1, delay: index * 0.1 + 0.3 }}
-                    className="h-full rounded-full"
-                    style={{ backgroundColor: indicator.color }}
-                  />
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
+        <Panel title="Parámetros" flush>
+          <Readings rows={history.length ? history : [latest]} ranges={ranges} all />
+        </Panel>
       </div>
 
-      {/* Detailed Parameters */}
-      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-lg md:p-6">
-        <h3 className="text-lg text-gray-900 mb-6 flex items-center gap-2">
-          <div className="w-1 h-6 bg-[#3FA9F5] rounded-full"></div>
-          Parámetros Detallados
-        </h3>
-
-        <div className="space-y-6">
-          {parameters.map((param, index) => {
-            const percentage = (param.value / param.max) * 100;
-            const statusP = getParameterStatus(param.value, param.optimal);
-            const optimalStart = (param.optimal[0] / param.max) * 100;
-            const optimalEnd = (param.optimal[1] / param.max) * 100;
-
-            return (
-              <motion.div
-                key={param.label}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: index * 0.1 }}
-              >
-                <div className="mb-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="text-sm text-gray-700">{param.label}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm" style={{ color: param.color }}>
-                      {param.value.toFixed(2)} {param.unit}
-                    </span>
-                    <span className="text-xs text-gray-500">
-                      / {param.max} {param.unit}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="relative h-8 bg-gray-100 rounded-lg overflow-hidden">
-                  <div
-                    className="absolute h-full bg-green-100 border-l-2 border-r-2 border-green-300"
-                    style={{
-                      left: `${optimalStart}%`,
-                      width: `${Math.max(0, optimalEnd - optimalStart)}%`,
-                    }}
-                  />
-
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${clamp(percentage, 0, 100)}%` }}
-                    transition={{ duration: 1, delay: index * 0.1 + 0.3 }}
-                    className="relative h-full flex items-center justify-end pr-2"
-                    style={{ backgroundColor: param.color }}
-                  >
-                    <span className="text-xs text-white font-semibold">{param.value.toFixed(2)}</span>
-                  </motion.div>
-                </div>
-
-                <div className="mt-1 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="text-xs text-gray-500">
-                    Rango óptimo: {param.optimal[0]} - {param.optimal[1]} {param.unit}
-                  </span>
-
-                  {statusP === "optimal" && (
-                    <span className="text-xs text-[#2ECC71] flex items-center gap-1">
-                      <CheckCircle className="w-3 h-3" />
-                      Óptimo
-                    </span>
-                  )}
-                  {statusP === "warning" && (
-                    <span className="text-xs text-[#F1C40F] flex items-center gap-1">
-                      <TriangleAlert className="w-3 h-3" />
-                      Observación
-                    </span>
-                  )}
-                  {statusP === "critical" && (
-                    <span className="text-xs text-[#E74C3C] flex items-center gap-1">
-                      <TriangleAlert className="w-3 h-3" />
-                      Crítico
-                    </span>
-                  )}
-                </div>
-              </motion.div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* AI Diagnosis (real) */}
-      <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-lg md:p-6">
-        <h3 className="text-lg text-gray-900 mb-4 flex items-center gap-2">
-          <div className="w-1 h-6 bg-[#3FA9F5] rounded-full"></div>
-          Diagnóstico IA
-        </h3>
-
-        <div className="space-y-4">
-          <div className={`p-4 border-2 rounded-lg ${sev.cls}`}>
-            <div className="flex items-center gap-3 mb-2">
-              <SevIcon className="w-5 h-5" />
-              <span className="font-medium">
-                {sev.text} · Estado: <b>{latest.system_state}</b> · Alert: <b>{latest.alert_level}</b>
-              </span>
-            </div>
-
-            <p className="text-sm leading-relaxed">
-              {diagnosis?.mainText || "Sin diagnóstico textual."}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="p-4 bg-gray-50 rounded-lg">
-              <p className="text-xs text-gray-500 uppercase mb-2">Estado de Sensores</p>
-              <div className="flex items-center gap-2">
-                <CheckCircle className="w-5 h-5 text-[#2ECC71]" />
-                <span className="text-sm text-gray-900">{sensorsOnline}/6 Sensores Online</span>
-              </div>
-            </div>
-
-            <div className="p-4 bg-gray-50 rounded-lg">
-              <p className="text-xs text-gray-500 uppercase mb-2">Última Sincronización</p>
-              <div className="flex items-center gap-2">
-                <CheckCircle className="w-5 h-5 text-[#2ECC71]" />
-                <span className="text-sm text-gray-900">{sinceText(latest.timestamp)}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <p className="text-xs text-gray-500 uppercase">Mensajes Automáticos</p>
-
-            <div className="space-y-2">
-              {(diagnosis?.msgs?.length ? diagnosis.msgs : [{ type: "blue", text: "Sin mensajes automáticos por ahora." }]).map(
-                (m, idx) => {
-                  const box =
-                    m.type === "red"
-                      ? "bg-red-50 border-red-200 text-red-700"
-                      : m.type === "yellow"
-                      ? "bg-yellow-50 border-yellow-200 text-yellow-700"
-                      : "bg-blue-50 border-blue-200 text-blue-700";
-
-                  const Icon = m.type === "blue" ? Activity : TriangleAlert;
-
-                  return (
-                    <div key={idx} className={`flex items-start gap-2 p-3 border rounded-lg ${box}`}>
-                      <Icon className="w-4 h-4 mt-0.5" />
-                      <p className="text-sm">{m.text}</p>
-                    </div>
-                  );
-                }
-              )}
-
-              {Array.isArray(latest.recommendations) && latest.recommendations.length > 0 && (
-                <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg">
-                  <p className="text-xs text-gray-500 uppercase mb-2">Recomendaciones</p>
-                  <ul className="list-disc pl-5 text-sm text-gray-700 space-y-1">
-                    {latest.recommendations.slice(0, 6).map((r, i) => (
-                      <li key={i}>{r}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+      <div className="min-w-0 space-y-5">
+        <Panel title="Índices" flush>
+          <ul className="divide-y divide-line border-t border-line">
+            {indexes.map((item) => (
+              <IndexRow key={item.label} item={item} />
+            ))}
+          </ul>
+        </Panel>
+        <Panel title="Origen de los datos">
+          <Facts
+            items={[
+              { label: "Parámetros recibidos", value: `${reported} de ${PARAMS.length}` },
+              { label: "Última medición", value: formatRelativeTime(latest.timestamp) },
+              { label: "Fecha", value: formatDateTime(latest.timestamp) },
+              { label: "Nivel de alerta", value: labelOf(latest.alert_level) },
+              { label: "Motor de análisis", value: engineLabel(latest.model_version) },
+            ]}
+          />
+        </Panel>
       </div>
     </div>
   );
