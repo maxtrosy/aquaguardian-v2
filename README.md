@@ -1,54 +1,46 @@
 # AquaGuardian v2
 
-Sistema inteligente de monitoreo de calidad de agua para estanques acuícolas.
-Compara cada lectura con los límites de su estanque y avisa cuando algo se sale. También puede comparar cada lectura con lo que ese estanque debería marcar a esa hora, y avisar de un cambio raro antes de que rompa un límite.
+[![CI](https://github.com/maxtrosy/aquaguardian-v2/actions/workflows/ci.yml/badge.svg)](https://github.com/maxtrosy/aquaguardian-v2/actions/workflows/ci.yml)
 
-## URLs de producción
+**English** · [Español](README_ES.md)
 
-| Servicio | URL |
-|---|---|
-| Frontend | https://aquaguardian-v2.vercel.app/ |
-| Backend API | https://aquaguardian-api-cz91.onrender.com |
-| Swagger | https://aquaguardian-api-cz91.onrender.com/docs |
-| Health | https://aquaguardian-api-cz91.onrender.com/health |
+Water-quality monitoring for fish farms. A farm logs the readings of each pond, and the API raises an alert when one is abnormal.
 
-## Stack
+[Open the app](https://aquaguardian-v2.vercel.app/) · [API docs (Swagger)](https://aquaguardian-api-cz91.onrender.com/docs)
 
-| Capa | Tecnología |
-|---|---|
-| Frontend | Vite + React + TypeScript |
-| Backend | FastAPI + Python 3.11+ |
-| Base de datos | PostgreSQL (Neon) |
-| ORM | SQLAlchemy + Alembic |
-| IA | Red neuronal que pronostica cada estanque, entrenada en PyTorch con datos simulados (opcional; producción usa solo los límites) |
-| Deploy backend | Render |
-| Deploy frontend | Vercel |
+The API runs on a free plan, so the first request can take about a minute.
 
-## Estructura del repositorio
+## What is in it
 
-```
-aquaguardian-v2/
-├── apps/
-│   ├── api/          # FastAPI backend
-│   └── frontend/     # React + Vite frontend
-├── ml/               # Simulador, entrenamiento y evaluación del modelo
-├── hardware/         # Nodo LoRaWAN y programa del gateway
-├── docs/             # Documentación técnica
-├── infra/            # Docker y configuración
-└── scripts/          # Scripts de utilidad
+- **API:** FastAPI with 60 endpoints, JWT sign-in, and access by role and by assigned pond.
+- **Data:** PostgreSQL through SQLAlchemy, 10 models and 7 Alembic migrations.
+- **Anomaly detection:** every reading is checked against the limits of its pond. An optional forecaster, a small network trained in PyTorch and served in plain Python, also compares it with what that pond should read at that hour. The `engine` field of each response says what was used.
+- **Sensors:** each device sends its readings in batches with its own key. Not tried with real hardware yet.
+- **Web app:** React, TypeScript and Vite.
+- **Tests:** 451 back-end tests and 12 browser tests. GitHub Actions runs them on every change to the main branch, repeats the database ones on a real PostgreSQL and builds the front end.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  W[React web app on Vercel] -->|REST| A[FastAPI on Render]
+  A --> S[Services]
+  S --> R[SQLAlchemy repositories]
+  R --> P[(PostgreSQL on Neon)]
+  S --> M[In-memory store for tests and demos]
+  S --> E[Anomaly service]
+  E --> L[Limits, used in production]
+  E --> N[Forecaster, off in production]
 ```
 
-## Usuarios demo
+## Limits
 
-| Email | Contraseña | Rol |
-|---|---|---|
-| admin@aquaguardian.com | aquaguardian123 | admin |
-| finca@aquaguardian.com | finca12345 | owner |
-| tecnico@aquaguardian.com | tecnico123 | technician |
+- Production answers with the limits only. The forecaster is turned off.
+- The forecaster was trained and measured on simulated ponds. It has not been validated with readings from real ponds.
 
-Solo en local y con la API en memoria también sirven los tokens fijos `dev-token-dev-admin`, `dev-token-user-finca` y `dev-token-user-tecnico`.
+## Run it locally
 
-## Correr backend local
+API with the limits and no database (PowerShell):
 
 ```powershell
 cd apps/api
@@ -58,20 +50,7 @@ pip install -r requirements.txt
 .\scripts\run_dev_rules.ps1
 ```
 
-→ http://localhost:8000
-
-## Correr backend local con el pronóstico
-
-No necesita instalar nada más: los pesos del modelo ya están en el repositorio.
-
-```powershell
-cd apps/api
-.\scripts\run_dev_ml.ps1
-```
-
-→ `/ml/status` devuelve `engine: rules+forecast`. Cómo funciona y qué tan bien: [docs/MODEL.md](docs/MODEL.md).
-
-## Correr frontend local
+It opens on http://localhost:8000. For the web app:
 
 ```powershell
 cd apps/frontend
@@ -79,56 +58,18 @@ npm install
 npm run dev
 ```
 
-→ http://localhost:5173
-
-## Tests
+It opens on http://localhost:5173. To run the tests:
 
 ```powershell
-# Backend: no necesita PostgreSQL ni PyTorch
 cd apps/api
 pip install -r requirements-dev.txt
 .\scripts\run_tests.ps1
-
-# Interfaz: necesita la API corriendo en http://localhost:8000
-cd apps/frontend
-npx playwright install chromium
-npm run test:e2e
 ```
 
-En cada pull request el CI corre las pruebas del backend, las repite contra un PostgreSQL real
-después de aplicar y deshacer las migraciones, compila la interfaz y corre las pruebas de punta a punta.
+To use the forecaster, start the API with `.\scripts\run_dev_ml.ps1`. Its weights are in the repository.
 
-## Variables de entorno clave
+Demo users, environment variables and the full setup are in the [Spanish README](README_ES.md) and in [`apps/api/.env.example`](apps/api/.env.example).
 
-| Variable | Descripción | Default |
-|---|---|---|
-| USE_DATABASE | true = PostgreSQL, false = memoria | false |
-| DATABASE_URL | URL Neon/PostgreSQL | — |
-| USE_ML_MODEL | true = límites y pronóstico, false = solo límites | false |
-| ENVIRONMENT | development / production | development |
-| JWT_SECRET_KEY | Firma de las sesiones. En producción es obligatoria | — |
-| ALLOW_SELF_REGISTRATION | Permite crear cuentas desde la pantalla de registro | true en local, false en producción |
-| CLIENT_IP_HEADER | Cabecera con la IP real de quien llama, para limitar intentos | CF-Connecting-IP en producción |
-| DEVICE_OFFLINE_AFTER_MINUTES | Minutos sin reportar para mostrar un sensor sin conexión | 120 |
+## Documentation (in Spanish)
 
-La lista completa está en [docs/DEPLOY.md](docs/DEPLOY.md).
-
-## Estado actual del MVP
-
-- PostgreSQL Neon conectado en producción (USE_DATABASE=true)
-- Fallback en memoria disponible (USE_DATABASE=false)
-- Producción usa solo los límites (USE_ML_MODEL=false)
-- El pronóstico funciona en local y se entrenó con datos simulados; falta probarlo con datos reales
-- Migraciones Alembic aplicadas en cada despliegue
-- Los sensores envían lecturas con su propia clave. Falta probarlo con un nodo real
-
-## Documentación técnica
-
-- [Arquitectura](docs/ARCHITECTURE.md)
-- [API](docs/API.md)
-- [Guía de demo](docs/DEMO_GUIDE.md)
-- [Modelo IA](docs/MODEL.md)
-- [Hardware y gateway](docs/HARDWARE_LORAWAN.md)
-- [Deploy](docs/DEPLOY.md)
-- [Auditoría de persistencia](docs/PERSISTENCE_AUDIT.md)
-- [Roadmap](docs/ROADMAP.md)
+[Architecture](docs/ARCHITECTURE.md) · [Anomaly model](docs/MODEL.md) · [API](docs/API.md) · [Deployment](docs/DEPLOY.md) · [Observability](docs/OBSERVABILITY.md) · [Roadmap](docs/ROADMAP.md)
